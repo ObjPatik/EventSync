@@ -9,6 +9,7 @@ import CreateEventModal from './components/CreateEventModal';
 import SupabaseSettingsModal from './components/SupabaseSettingsModal';
 import MyTicketsView from './components/MyTicketsView';
 import AuthModal from './components/AuthModal';
+import ProfileModal from './components/ProfileModal';
 
 import { INITIAL_EVENTS, INITIAL_ORDERS } from './lib/mockData';
 import { getSupabaseConfig, getSupabaseClient } from './lib/supabaseClient';
@@ -43,6 +44,7 @@ export default function App() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showSupabaseModal, setShowSupabaseModal] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
 
   // Status & Notification
   const [isProcessingPurchase, setIsProcessingPurchase] = useState(false);
@@ -115,6 +117,13 @@ export default function App() {
       setActiveTab('attendee-dashboard');
       showToast(`Welcome, ${authenticatedUser.name}! Redirected to Attendee Dashboard.`);
     }
+  };
+
+  // Profile Update Handler (Increment 2 Requirement 1)
+  const handleProfileUpdated = (updatedUser) => {
+    setUser(updatedUser);
+    localStorage.setItem('eventsync_user', JSON.stringify(updatedUser));
+    showToast(`Profile updated successfully for ${updatedUser.name}!`);
   };
 
   // Logout Handler (Requirement 2: Proper session termination)
@@ -288,6 +297,7 @@ export default function App() {
         onOpenCreateEvent={() => setShowCreateModal(true)}
         onOpenSupabaseModal={() => setShowSupabaseModal(true)}
         isSupabaseConnected={isSupabaseConnected}
+        onOpenProfileModal={() => setShowProfileModal(true)}
       />
 
       {/* Main Content Body */}
@@ -310,6 +320,7 @@ export default function App() {
             orders={orders}
             onSelectOrder={ord => setActiveTicketOrder(ord)}
             onBrowseEvents={() => setActiveTab('events')}
+            onOpenProfile={() => setShowProfileModal(true)}
           />
         )}
 
@@ -328,6 +339,7 @@ export default function App() {
             events={events}
             orders={orders}
             onOpenCreateEvent={() => setShowCreateModal(true)}
+            onOpenProfile={() => setShowProfileModal(true)}
           />
         )}
 
@@ -340,16 +352,27 @@ export default function App() {
             <strong>EventSync</strong> — Localized Event Management & Ticketing Platform
           </div>
           <div>
-            Cebu Institute of Technology - University • IT342 Increment 1 (User Accounts & Authentication)
+            Cebu Institute of Technology - University • IT342 Increment 2 (User Profile & Password Management)
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span>Bcrypt Hashing • JWT Session Auth • RBAC Protection</span>
+            <span>Profile Management • 15-Min Expiring Reset Token • BCrypt Security</span>
           </div>
         </div>
       </footer>
 
       {/* Modals */}
+      {showProfileModal && (
+        <ProfileModal
+          isOpen={showProfileModal}
+          onClose={() => setShowProfileModal(false)}
+          currentUser={user}
+          token={token}
+          onProfileUpdated={handleProfileUpdated}
+          apiBaseUrl={API_BASE_URL}
+        />
+      )}
+
       {showAuthModal && (
         <AuthModal
           isOpen={showAuthModal}

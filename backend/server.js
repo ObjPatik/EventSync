@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { createClient } = require('@supabase/supabase-js');
@@ -32,18 +33,24 @@ const DEFAULT_DB = {
       user_id: 1,
       email: 'mark.organizer@eventsync.ph',
       // password: 'Password123!'
-      password_hash: '$2a$10$Q8BLq9xzUpZmJP7YwmHvieS8P9s/A2v5C2J5nMacGuL3umsMr8xSS',
+      password_hash: '$2a$10$rZLJ2fjEKgKd3oNcSMyg0eqKEIfj5b6AaUITu1210Uq4xxTmx9r5W',
       role: 'organizer',
       name: 'Mark Evon (Organizer)',
+      phone: '+63 917 123 4567',
+      bio: 'Lead Event Organizer at CIT-U Tech Society & Central Visayas Innovation Hub.',
+      avatar_url: 'https://api.dicebear.com/7.x/initials/svg?seed=Mark%20Evon',
       created_at: '2026-11-05T09:00:00Z'
     },
     {
       user_id: 2,
       email: 'cit.student@citu.edu.ph',
       // password: 'Password123!'
-      password_hash: '$2a$10$Q8BLq9xzUpZmJP7YwmHvieS8P9s/A2v5C2J5nMacGuL3umsMr8xSS',
+      password_hash: '$2a$10$rZLJ2fjEKgKd3oNcSMyg0eqKEIfj5b6AaUITu1210Uq4xxTmx9r5W',
       role: 'attendee',
       name: 'Juan Dela Cruz (Attendee)',
+      phone: '+63 918 987 6543',
+      bio: 'BS Information Technology student at Cebu Institute of Technology - University. Tech enthusiast & student developer.',
+      avatar_url: 'https://api.dicebear.com/7.x/initials/svg?seed=Juan%20Dela%20Cruz',
       created_at: '2026-11-06T10:00:00Z'
     }
   ],
@@ -96,7 +103,8 @@ const DEFAULT_DB = {
       date: '2026-11-10T14:32:00+08:00',
       ticket_codes: ['ES-2026-CEB-89X2']
     }
-  ]
+  ],
+  password_resets: []
 };
 
 function readDb() {
@@ -106,7 +114,9 @@ function readDb() {
   }
   try {
     const raw = fs.readFileSync(DB_FILE, 'utf8');
-    return JSON.parse(raw);
+    const data = JSON.parse(raw);
+    if (!data.password_resets) data.password_resets = [];
+    return data;
   } catch (err) {
     return DEFAULT_DB;
   }
@@ -273,6 +283,9 @@ app.post('/api/auth/register', async (req, res) => {
       email: normalizedEmail,
       password_hash: passwordHash,
       role: assignedRole,
+      phone: req.body.phone ? String(req.body.phone).trim() : '',
+      bio: req.body.bio ? String(req.body.bio).trim() : '',
+      avatar_url: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name.trim())}`,
       created_at: new Date().toISOString()
     };
 
@@ -293,7 +306,10 @@ app.post('/api/auth/register', async (req, res) => {
         user_id: newUser.user_id,
         name: newUser.name,
         email: newUser.email,
-        role: newUser.role
+        role: newUser.role,
+        phone: newUser.phone,
+        bio: newUser.bio,
+        avatar_url: newUser.avatar_url
       }
     });
 
@@ -382,7 +398,10 @@ app.post('/api/auth/login', async (req, res) => {
         user_id: user.user_id,
         name: user.name,
         email: user.email,
-        role: user.role
+        role: user.role,
+        phone: user.phone || '',
+        bio: user.bio || '',
+        avatar_url: user.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user.name)}`
       }
     });
 
@@ -409,9 +428,414 @@ app.get('/api/auth/me', authenticateToken, (req, res) => {
       user_id: user.user_id,
       name: user.name,
       email: user.email,
-      role: user.role
+      role: user.role,
+      phone: user.phone || '',
+      bio: user.bio || '',
+      avatar_url: user.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user.name)}`,
+      created_at: user.created_at
     }
   });
+});
+
+// ======================================================================
+// INCREMENT 2 - REQUIREMENT 1: User Profile Management
+// ======================================================================
+
+// GET /api/profile/me - Authenticated user views their own profile
+app.get('/api/profile/me', authenticateToken, async (req, res) => {
+  try {
+    const db = readDb();
+    const user = db.users.find(u => u.user_id === req.user.userId);
+    
+    if (!user) {
+      return res.status(404).json({ error: 'User profile not found.' });
+    }
+
+    return res.json({
+      user: {
+        user_id: user.user_id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        phone: user.phone || '',
+        bio: user.bio || '',
+        avatar_url: user.avatar_url || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user.name)}`,
+        created_at: user.created_at
+      }
+    });
+  } catch (err) {
+    console.error('Error fetching profile:', err);
+    return res.status(500).json({ error: 'Internal server error while fetching user profile.' });
+  }
+});
+
+// PUT /api/profile/me - Authenticated user edits their own profile
+// Enforces strict authorization preventing modification of other users' profiles
+app.put('/api/profile/me', authenticateToken, async (req, res) => {
+  try {
+    const { name, phone, bio, avatar_url, user_id, userId } = req.body;
+
+    // Strict Authorization Check: Prevent unauthorized modification of other users
+    const requestedTargetId = user_id || userId;
+    if (requestedTargetId && Number(requestedTargetId) !== Number(req.user.userId)) {
+      return res.status(403).json({
+        error: 'Forbidden: Unauthorized modification. You are not permitted to alter another user\'s profile.'
+      });
+    }
+
+    // Input Validation
+    if (!name || !name.trim()) {
+      return res.status(400).json({ error: 'Profile name is required.' });
+    }
+    if (name.trim().length < 2 || name.trim().length > 100) {
+      return res.status(400).json({ error: 'Name must be between 2 and 100 characters in length.' });
+    }
+
+    if (phone && phone.trim()) {
+      const cleanPhone = phone.trim();
+      if (!/^[\d\s\+\-\(\)]{7,30}$/.test(cleanPhone)) {
+        return res.status(400).json({ error: 'Invalid phone number format. Please provide a valid phone number.' });
+      }
+    }
+
+    if (bio && bio.length > 500) {
+      return res.status(400).json({ error: 'Bio must not exceed 500 characters.' });
+    }
+
+    const db = readDb();
+    const userIndex = db.users.findIndex(u => u.user_id === req.user.userId);
+
+    if (userIndex === -1) {
+      return res.status(404).json({ error: 'User profile not found in database.' });
+    }
+
+    // Update in local persistent database
+    db.users[userIndex].name = name.trim();
+    if (phone !== undefined) db.users[userIndex].phone = phone ? phone.trim() : '';
+    if (bio !== undefined) db.users[userIndex].bio = bio ? bio.trim() : '';
+    if (avatar_url !== undefined) {
+      db.users[userIndex].avatar_url = avatar_url.trim() || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name.trim())}`;
+    } else if (!db.users[userIndex].avatar_url) {
+      db.users[userIndex].avatar_url = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name.trim())}`;
+    }
+
+    writeDb(db);
+
+    // Update in Supabase if active
+    if (supabase) {
+      try {
+        await supabase
+          .from('users')
+          .update({
+            name: db.users[userIndex].name,
+            phone: db.users[userIndex].phone,
+            bio: db.users[userIndex].bio,
+            avatar_url: db.users[userIndex].avatar_url
+          })
+          .eq('user_id', req.user.userId);
+      } catch (sbErr) {
+        console.warn('Supabase profile update sync skipped:', sbErr.message);
+      }
+    }
+
+    const updatedUser = {
+      user_id: db.users[userIndex].user_id,
+      name: db.users[userIndex].name,
+      email: db.users[userIndex].email,
+      role: db.users[userIndex].role,
+      phone: db.users[userIndex].phone,
+      bio: db.users[userIndex].bio,
+      avatar_url: db.users[userIndex].avatar_url,
+      created_at: db.users[userIndex].created_at
+    };
+
+    return res.json({
+      message: 'Profile updated successfully.',
+      user: updatedUser
+    });
+
+  } catch (err) {
+    console.error('Error updating profile:', err);
+    return res.status(500).json({ error: 'Internal server error while updating profile.' });
+  }
+});
+
+// ======================================================================
+// INCREMENT 2 - REQUIREMENT 3: Change Password
+// ======================================================================
+
+// PUT /api/auth/change-password - Authenticated user changes their password
+app.put('/api/auth/change-password', authenticateToken, async (req, res) => {
+  try {
+    const { currentPassword, newPassword, confirmPassword } = req.body;
+
+    // 1. Validate required inputs
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      return res.status(400).json({ error: 'Current password, new password, and confirmation password are all required.' });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+    }
+
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: 'New password and confirmation password do not match.' });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ error: 'New password cannot be the same as your current password.' });
+    }
+
+    const db = readDb();
+    const user = db.users.find(u => u.user_id === req.user.userId);
+
+    if (!user) {
+      return res.status(404).json({ error: 'User account not found.' });
+    }
+
+    // 2. Verify current password matches stored BCrypt hash
+    const isCurrentValid = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!isCurrentValid) {
+      return res.status(400).json({ error: 'Verification failed: Current password is incorrect.' });
+    }
+
+    // 3. Securely hash new password
+    const salt = await bcrypt.genSalt(10);
+    const newPasswordHash = await bcrypt.hash(newPassword, salt);
+
+    // 4. Update in local persistent database (ensures previous password can no longer authenticate)
+    user.password_hash = newPasswordHash;
+    writeDb(db);
+
+    // 5. Update in Supabase if active
+    if (supabase) {
+      try {
+        await supabase
+          .from('users')
+          .update({ password_hash: newPasswordHash })
+          .eq('user_id', req.user.userId);
+      } catch (sbErr) {
+        console.warn('Supabase password update sync skipped:', sbErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Password changed successfully. Your previous password has been invalidated. Please use your new password for all subsequent logins.'
+    });
+
+  } catch (err) {
+    console.error('Error changing password:', err);
+    return res.status(500).json({ error: 'Internal server error while changing password.' });
+  }
+});
+
+// ======================================================================
+// INCREMENT 2 - REQUIREMENT 2: Reset Password (Forgot Password)
+// ======================================================================
+
+// POST /api/auth/forgot-password - Request password recovery token
+app.post('/api/auth/forgot-password', async (req, res) => {
+  try {
+    const { email } = req.body;
+
+    if (!email || !email.trim()) {
+      return res.status(400).json({ error: 'Email address is required.' });
+    }
+
+    if (!isValidEmail(email.trim())) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+
+    const normalizedEmail = email.trim().toLowerCase();
+    const db = readDb();
+    const user = db.users.find(u => u.email.toLowerCase() === normalizedEmail);
+
+    if (!user) {
+      return res.status(404).json({
+        error: 'No registered account found with this email address.'
+      });
+    }
+
+    // Invalidate any existing unused reset tokens for this user
+    if (db.password_resets && db.password_resets.length) {
+      db.password_resets.forEach(pr => {
+        if (pr.user_id === user.user_id && !pr.used) {
+          pr.used = true;
+          pr.invalidated_at = new Date().toISOString();
+        }
+      });
+    }
+
+    // Generate cryptographically secure single-use token (valid for 15 minutes)
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString(); // 15-minute validity window
+
+    const newResetId = db.password_resets && db.password_resets.length
+      ? Math.max(...db.password_resets.map(r => r.id)) + 1
+      : 1;
+
+    const resetRecord = {
+      id: newResetId,
+      user_id: user.user_id,
+      email: user.email,
+      token: resetToken,
+      expires_at: expiresAt,
+      used: false,
+      created_at: new Date().toISOString()
+    };
+
+    db.password_resets.push(resetRecord);
+    writeDb(db);
+
+    // In Supabase if active
+    if (supabase) {
+      try {
+        await supabase
+          .from('password_resets')
+          .insert({
+            user_id: user.user_id,
+            email: user.email,
+            token: resetToken,
+            expires_at: expiresAt,
+            used: false
+          });
+      } catch (sbErr) {
+        console.warn('Supabase password reset token insert skipped:', sbErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Password reset token generated successfully. Valid for 15 minutes.',
+      resetToken,
+      email: user.email,
+      expires_at: expiresAt
+    });
+
+  } catch (err) {
+    console.error('Error during forgot-password request:', err);
+    return res.status(500).json({ error: 'Internal server error while processing password recovery request.' });
+  }
+});
+
+// POST /api/auth/verify-reset-token - Check if token is valid and not expired
+app.post('/api/auth/verify-reset-token', (req, res) => {
+  try {
+    const { token } = req.body;
+
+    if (!token) {
+      return res.status(400).json({ valid: false, error: 'Reset token is required.' });
+    }
+
+    const db = readDb();
+    const resetRecord = (db.password_resets || []).find(r => r.token === token.trim());
+
+    if (!resetRecord) {
+      return res.status(400).json({ valid: false, error: 'Invalid password recovery token.' });
+    }
+
+    if (resetRecord.used) {
+      return res.status(400).json({
+        valid: false,
+        error: 'This password reset token has already been used (single-use limit). Please request a fresh token.'
+      });
+    }
+
+    if (new Date(resetRecord.expires_at) < new Date()) {
+      return res.status(400).json({
+        valid: false,
+        error: 'This password reset token has expired (15-minute validity window exceeded). Please request a new token.'
+      });
+    }
+
+    return res.json({
+      valid: true,
+      email: resetRecord.email,
+      expires_at: resetRecord.expires_at
+    });
+
+  } catch (err) {
+    console.error('Error verifying reset token:', err);
+    return res.status(500).json({ valid: false, error: 'Internal server error verifying token.' });
+  }
+});
+
+// POST /api/auth/reset-password - Reset password using verified token
+app.post('/api/auth/reset-password', async (req, res) => {
+  try {
+    const { token, newPassword, confirmPassword } = req.body;
+
+    if (!token) {
+      return res.status(400).json({ error: 'Password reset token is required.' });
+    }
+    if (!newPassword || !confirmPassword) {
+      return res.status(400).json({ error: 'New password and confirmation password are required.' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+    }
+    if (newPassword !== confirmPassword) {
+      return res.status(400).json({ error: 'New password and confirmation password do not match.' });
+    }
+
+    const db = readDb();
+    const resetRecord = (db.password_resets || []).find(r => r.token === token.trim());
+
+    if (!resetRecord) {
+      return res.status(400).json({ error: 'Invalid password reset token.' });
+    }
+
+    if (resetRecord.used) {
+      return res.status(400).json({ error: 'This reset token has already been used. Tokens are strictly single-use.' });
+    }
+
+    if (new Date(resetRecord.expires_at) < new Date()) {
+      return res.status(400).json({ error: 'This reset token has expired. Please request a new recovery token.' });
+    }
+
+    const user = db.users.find(u => u.user_id === resetRecord.user_id);
+    if (!user) {
+      return res.status(404).json({ error: 'Target user account not found.' });
+    }
+
+    // Securely hash new password with BCrypt
+    const salt = await bcrypt.genSalt(10);
+    const newPasswordHash = await bcrypt.hash(newPassword, salt);
+
+    // Update user password and mark token as used
+    user.password_hash = newPasswordHash;
+    resetRecord.used = true;
+    resetRecord.used_at = new Date().toISOString();
+
+    writeDb(db);
+
+    // Update in Supabase if active
+    if (supabase) {
+      try {
+        await supabase
+          .from('users')
+          .update({ password_hash: newPasswordHash })
+          .eq('user_id', user.user_id);
+
+        await supabase
+          .from('password_resets')
+          .update({ used: true })
+          .eq('token', token.trim());
+      } catch (sbErr) {
+        console.warn('Supabase password reset sync skipped:', sbErr.message);
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'Password reset successfully! Your new password is now active. You may proceed to log in.'
+    });
+
+  } catch (err) {
+    console.error('Error executing password reset:', err);
+    return res.status(500).json({ error: 'Internal server error while resetting password.' });
+  }
 });
 
 // ----------------------------------------------------------------------

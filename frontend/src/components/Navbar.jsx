@@ -9,7 +9,8 @@ export default function Navbar({
   onLogout,
   onOpenCreateEvent,
   onOpenSupabaseModal,
-  isSupabaseConnected
+  isSupabaseConnected,
+  onOpenProfileModal
 }) {
   return (
     <header className="sticky top-0 z-50 glass-panel border-b border-slate-800">
@@ -28,7 +29,7 @@ export default function Navbar({
               <span className="text-2xl font-black tracking-tight text-white">Event<span className="text-indigo-400">Sync</span></span>
               <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-500/30">CIT-U</span>
             </div>
-            <p className="text-xs text-slate-400">IT342 Increment 1 • Auth & Role Access</p>
+            <p className="text-xs text-slate-400">IT342 Increment 2 • Profile & Security</p>
           </div>
         </div>
 
@@ -119,15 +120,24 @@ export default function Navbar({
             </button>
           )}
 
-          {/* Authentication Actions (Login/Logout) */}
+          {/* Authentication Actions (Login/Logout & Profile) */}
           {user ? (
-            <div className="flex items-center gap-2.5 bg-slate-900/90 p-1.5 pl-3 rounded-2xl border border-slate-700">
-              <div className="text-right hidden sm:block">
-                <div className="text-xs font-bold text-white leading-none">{user.name}</div>
-                <span className="text-[10px] uppercase font-bold text-indigo-400 tracking-wider">
-                  {user.role}
-                </span>
-              </div>
+            <div className="flex items-center gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-700">
+              <button
+                onClick={onOpenProfileModal}
+                className="flex items-center gap-2 py-1 px-2.5 rounded-xl hover:bg-slate-800 text-slate-200 transition-colors text-left"
+                title="View & Edit Profile / Security Settings"
+              >
+                <div className="w-7 h-7 rounded-lg bg-indigo-600/40 border border-indigo-500/40 flex items-center justify-center text-xs font-bold text-indigo-300">
+                  {user.name ? user.name.charAt(0) : 'U'}
+                </div>
+                <div className="hidden sm:block">
+                  <div className="text-xs font-bold text-white leading-none">{user.name}</div>
+                  <span className="text-[9px] uppercase font-bold text-indigo-400 tracking-wider">
+                    {user.role} • Profile
+                  </span>
+                </div>
+              </button>
 
               <button
                 onClick={onLogout}

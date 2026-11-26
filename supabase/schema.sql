@@ -8,6 +8,7 @@
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- Drop existing tables if needed (in correct dependency order)
+DROP TABLE IF EXISTS password_resets CASCADE;
 DROP TABLE IF EXISTS order_items CASCADE;
 DROP TABLE IF EXISTS orders CASCADE;
 DROP TABLE IF EXISTS ticket_types CASCADE;
@@ -15,7 +16,7 @@ DROP TABLE IF EXISTS events CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 
 -- ------------------------------------------------------------------------
--- 1. USER Table (Matches SRS ERD: USER)
+-- 1. USER Table (Matches SRS ERD: USER - Extended for Increment 2)
 -- ------------------------------------------------------------------------
 CREATE TABLE users (
     user_id SERIAL PRIMARY KEY,
@@ -24,6 +25,8 @@ CREATE TABLE users (
     role VARCHAR(50) NOT NULL CHECK (role IN ('attendee', 'organizer', 'admin')),
     oauth_id VARCHAR(255),
     name VARCHAR(255) NOT NULL,
+    phone VARCHAR(50),
+    bio TEXT,
     avatar_url TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -98,7 +101,23 @@ CREATE INDEX idx_order_items_order ON order_items(order_id);
 CREATE INDEX idx_order_items_unique_code ON order_items(unique_code);
 
 -- ------------------------------------------------------------------------
--- 6. ATOMIC PURCHASE TRANSACTION FUNCTION (Prevents Overselling / Race Conditions)
+-- 6. PASSWORD_RESETS Table (Matches Increment 2: Password Recovery)
+-- ------------------------------------------------------------------------
+CREATE TABLE password_resets (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    email VARCHAR(255) NOT NULL,
+    token VARCHAR(255) NOT NULL,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    used BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_password_resets_token ON password_resets(token);
+CREATE INDEX idx_password_resets_email ON password_resets(email);
+
+-- ------------------------------------------------------------------------
+-- 7. ATOMIC PURCHASE TRANSACTION FUNCTION (Prevents Overselling / Race Conditions)
 -- Fulfills SRS FR-008 & Non-Functional Concurrency Requirement
 -- ------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION process_ticket_purchase(
@@ -168,10 +187,10 @@ $$ LANGUAGE plpgsql;
 -- ------------------------------------------------------------------------
 
 -- Insert Demo Users (Default password for demo accounts is: Password123!)
-INSERT INTO users (user_id, email, password_hash, role, oauth_id, name, avatar_url) VALUES
-(1, 'mark.organizer@eventsync.ph', '$2a$10$Q8BLq9xzUpZmJP7YwmHvieS8P9s/A2v5C2J5nMacGuL3umsMr8xSS', 'organizer', 'google-oauth-org-001', 'Mark Evon (Organizer)', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'),
-(2, 'cit.student@citu.edu.ph', '$2a$10$Q8BLq9xzUpZmJP7YwmHvieS8P9s/A2v5C2J5nMacGuL3umsMr8xSS', 'attendee', 'google-oauth-att-002', 'Juan Dela Cruz (Attendee)', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150'),
-(3, 'tech.club@citu.edu.ph', '$2a$10$Q8BLq9xzUpZmJP7YwmHvieS8P9s/A2v5C2J5nMacGuL3umsMr8xSS', 'organizer', 'google-oauth-org-003', 'CIT-U Tech Innovators Guild', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150');
+INSERT INTO users (user_id, email, password_hash, role, oauth_id, name, phone, bio, avatar_url) VALUES
+(1, 'mark.organizer@eventsync.ph', '$2a$10$rZLJ2fjEKgKd3oNcSMyg0eqKEIfj5b6AaUITu1210Uq4xxTmx9r5W', 'organizer', 'google-oauth-org-001', 'Mark Evon (Organizer)', '+63 917 123 4567', 'Lead Event Organizer at CIT-U Tech Society & Central Visayas Innovation Hub.', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'),
+(2, 'cit.student@citu.edu.ph', '$2a$10$rZLJ2fjEKgKd3oNcSMyg0eqKEIfj5b6AaUITu1210Uq4xxTmx9r5W', 'attendee', 'google-oauth-att-002', 'Juan Dela Cruz (Attendee)', '+63 918 987 6543', 'BS Information Technology student at Cebu Institute of Technology - University. Tech enthusiast & student developer.', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150'),
+(3, 'tech.club@citu.edu.ph', '$2a$10$rZLJ2fjEKgKd3oNcSMyg0eqKEIfj5b6AaUITu1210Uq4xxTmx9r5W', 'organizer', 'google-oauth-org-003', 'CIT-U Tech Innovators Guild', '+63 922 456 7890', 'Official technology and software development student organization at CIT University.', 'https://images.unsplash.com/photo-1570295999919-56ceb5ecca61?w=150');
 
 -- Reset user sequence to avoid conflict with future inserts
 SELECT setval('users_user_id_seq', (SELECT MAX(user_id) FROM users));

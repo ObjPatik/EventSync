@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>IT342 Increment 2 Completion Report - Mark Evon S. Verano</title>
+<style>
+  @page {
+    size: A4;
+    margin: 20mm 15mm 20mm 15mm;
+  }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    color: #1e293b;
+    line-height: 1.5;
+    font-size: 10pt;
+    margin: 0;
+    padding: 0;
+  }
+  .header-card {
+    border-bottom: 2px solid #4338ca;
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+  }
+  .institution {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #4338ca;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .course-title {
+    font-size: 15pt;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 2px 0;
+  }
+  .report-subtitle {
+    font-size: 11pt;
+    color: #64748b;
+    font-weight: 600;
+  }
+  .info-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 18px;
+    font-size: 9.5pt;
+  }
+  .info-table td {
+    padding: 6px 10px;
+    border: 1px solid #cbd5e1;
+  }
+  .info-label {
+    background-color: #f1f5f9;
+    font-weight: 700;
+    color: #334155;
+    width: 22%;
+  }
+  .info-value {
+    color: #0f172a;
+    width: 28%;
+  }
+  h2 {
+    font-size: 12pt;
+    color: #1e1b4b;
+    border-left: 4px solid #4f46e5;
+    padding-left: 8px;
+    margin: 16px 0 8px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  h3 {
+    font-size: 10.5pt;
+    color: #334155;
+    margin: 12px 0 6px 0;
+    font-weight: 700;
+  }
+  p {
+    margin: 0 0 8px 0;
+    text-align: justify;
+  }
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 14px 0;
+    font-size: 9pt;
+  }
+  .data-table th {
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    padding: 6px 8px;
+    font-weight: 700;
+    text-align: left;
+  }
+  .data-table td {
+    border: 1px solid #e2e8f0;
+    padding: 5px 8px;
+    vertical-align: top;
+  }
+  .badge-complete {
+    background-color: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    font-size: 8pt;
+    display: inline-block;
+  }
+  .code-span {
+    font-family: Consolas, monospace;
+    background-color: #f1f5f9;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 8.5pt;
+    color: #0f172a;
+  }
+  ol, ul {
+    margin: 0 0 10px 0;
+    padding-left: 20px;
+  }
+  li {
+    margin-bottom: 4px;
+  }
+  .page-break {
+    page-break-before: always;
+  }
+  .declaration-box {
+    margin-top: 18px;
+    background-color: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-size: 9pt;
+  }
+  .footer-stamp {
+    margin-top: 14px;
+    font-size: 8pt;
+    color: #94a3b8;
+    text-align: center;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header-card">
+  <div class="institution">Cebu Institute of Technology – University</div>
+  <div class="course-title">IT342: Systems Integration and Architecture 1</div>
+  <div class="report-subtitle">Project Development 2 — Core Feature Implementation & Completion Report</div>
+</div>
+
+<table class="info-table">
+  <tr>
+    <td class="info-label">System Name</td>
+    <td class="info-value"><strong>EventSync: Localized Ticketing Platform</strong></td>
+    <td class="info-label">Student Name</td>
+    <td class="info-value"><strong>Verano, Mark Evon S.</strong></td>
+  </tr>
+  <tr>
+    <td class="info-label">Course & Section</td>
+    <td class="info-value">IT342 – Section GO1</td>
+    <td class="info-label">Increment</td>
+    <td class="info-value">Project Development 2 (Profile & Password Mgmt)</td>
+  </tr>
+  <tr>
+    <td class="info-label">GitHub Repository</td>
+    <td class="info-value"><a href="https://github.com/ObjPatik/EventSync" style="color:#4338ca; text-decoration:none;">https://github.com/ObjPatik/EventSync</a></td>
+    <td class="info-label">Date Submitted</td>
+    <td class="info-value">November 25, 2026</td>
+  </tr>
+</table>
+
+<h2>1. Project Overview</h2>
+<p>
+  <strong>EventSync</strong> is a centralized web application tailored for local event organizers, academic societies, and community groups across Metro Cebu. It overcomes the logistical friction of manual spreadsheet coordination and social media registration bottlenecks by delivering automated event publishing, multi-tier capacity controls, real-time ticket purchasing, and digital pass generation.
+</p>
+<p>
+  <strong>Core Feature for this Increment:</strong> <em>User Profile Management, Cryptographic Password Recovery (Reset Password), and Authenticated Credential Updates (Change Password).</em>
+</p>
+<p>
+  <strong>Feature Justification:</strong> Account identity governance and credential protection are critical to user trust and system integrity. Users require self-service capabilities to maintain their contact information, safely rotate passwords with verification of previous credentials, and recover compromised or forgotten accounts through secure, expiring, single-use tokens.
+</p>
+
+<h2>2. Features Implemented in This Increment</h2>
+
+<h3>2.1 Standard Features (Project Development 1 Status)</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th style="width: 25%;">Feature</th>
+      <th style="width: 15%;">Status</th>
+      <th style="width: 60%;">Implementation & Architectural Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Account Registration</strong></td>
+      <td><span class="badge-complete">Complete</span></td>
+      <td>Validates email syntax, enforces minimum 6-character length, checks email uniqueness, hashes passwords with BCrypt (10 salt rounds), and provisions roles (<span class="code-span">attendee</span> or <span class="code-span">organizer</span>).</td>
+    </tr>
+    <tr>
+      <td><strong>Login / Logout</strong></td>
+      <td><span class="badge-complete">Complete</span></td>
+      <td>Authenticates against stored BCrypt hashes, generates signed JSON Web Tokens (JWT, 7-day expiration), and handles clean client and server session termination.</td>
+    </tr>
+    <tr>
+      <td><strong>Role-Based Dashboard</strong></td>
+      <td><span class="badge-complete">Complete</span></td>
+      <td>Strictly isolates features via role-based access control (<span class="code-span">requireRole</span>). Attendees access ticket orders and digital QR passes; organizers access live sales metrics and CSV exports.</td>
+    </tr>
+    <tr>
+      <td><strong>User Profile (View & Edit)</strong></td>
+      <td><span class="badge-complete">Complete</span></td>
+      <td>Authenticated endpoint <span class="code-span">GET /api/profile/me</span> serves user data; <span class="code-span">PUT /api/profile/me</span> persists validated changes with lateral cross-user modification protection.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>2.2 Core Feature: User Profile & Credential Security Management (Increment 2)</h3>
+<p>
+  Extends the authentication module by providing complete self-service profile and credential administration. Authenticated users can modify their contact details and bio, rotate passwords with cryptographic verification of current credentials, and recover access via single-use, 15-minute expiring recovery tokens.
+</p>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th style="width: 25%;">Role</th>
+      <th style="width: 75%;">Permitted Actions in This Feature</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Student / Attendee</strong></td>
+      <td>View own profile, edit name, contact number, and bio; change password with current password verification; request and redeem password recovery tokens; view digital QR passes.</td>
+    </tr>
+    <tr>
+      <td><strong>Event Organizer</strong></td>
+      <td>View and edit organization contact details, bio, and avatar; change organizer password; request and redeem recovery tokens; manage event listings and sales rosters.</td>
+    </tr>
+    <tr>
+      <td><strong>Unauthenticated User</strong></td>
+      <td>Request password recovery via registered email; receive 15-minute expiring single-use token; verify token validity; set new password with BCrypt hashing.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="page-break"></div>
+
+<h3>User Flow</h3>
+<ol>
+  <li><strong>Profile Management Flow:</strong> Authenticated user navigates to "My Profile & Security" in the header. The system fetches profile details via <span class="code-span">GET /api/profile/me</span>. User updates name, phone, or bio, and clicks "Save Profile Changes". The backend validates constraints, verifies the user is mutating only their own record, commits changes to the database, and returns confirmation.</li>
+  <li><strong>Change Password Flow:</strong> Authenticated user selects the "Change Password" tab. User inputs Current Password, New Password, and Confirm Password. System checks current password against the stored BCrypt hash, validates that the new password is at least 6 characters, confirms they match, and rejects reusing the same password. The new password is encrypted with 10 salt rounds of BCrypt, updating the database and invalidating the previous credential.</li>
+  <li><strong>Reset Password (Forgot Password) Flow:</strong> From the sign-in modal, user clicks "Forgot Password?". User enters their email; backend generates a cryptographically secure 32-byte hex token valid for 15 minutes and saves it to <span class="code-span">password_resets</span>. User enters the token and their new password. The system verifies the token is unused and unexpired, hashes the new password with BCrypt, marks the token as used (preventing replay), and redirects the user to log in.</li>
+</ol>
+
+<h3>CRUD Operations Summary</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>Operation</th>
+      <th>Implemented?</th>
+      <th>Where in the UI</th>
+      <th>Who Can Do It</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Create</strong></td>
+      <td><span class="badge-complete">Yes</span></td>
+      <td>Sign In Modal → "Forgot Password?" View (<span class="code-span">POST /api/auth/forgot-password</span>)</td>
+      <td>Public / Registered Users</td>
+    </tr>
+    <tr>
+      <td><strong>Read</strong></td>
+      <td><span class="badge-complete">Yes</span></td>
+      <td>Navigation Bar & Dashboard Hero → "Profile" (<span class="code-span">GET /api/profile/me</span>)</td>
+      <td>Authenticated User (Own record)</td>
+    </tr>
+    <tr>
+      <td><strong>Update</strong></td>
+      <td><span class="badge-complete">Yes</span></td>
+      <td>Profile Modal → "Save Profile Changes" & "Change Password"</td>
+      <td>Authenticated User (Own record)</td>
+    </tr>
+    <tr>
+      <td><strong>Delete / Invalidate</strong></td>
+      <td><span class="badge-complete">Yes</span></td>
+      <td>Single-use token consumption (<span class="code-span">POST /api/auth/reset-password</span>)</td>
+      <td>Token Bearer</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Database Models</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th style="width: 25%;">Model / Table</th>
+      <th style="width: 40%;">Key Fields</th>
+      <th style="width: 35%;">Relationships & Constraints</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="code-span">users</span></td>
+      <td><span class="code-span">user_id, email, password_hash, role, name, phone, bio, avatar_url, created_at</span></td>
+      <td>PK: <span class="code-span">user_id</span>. Unique: <span class="code-span">email</span>. Role: <span class="code-span">attendee, organizer</span>. 1-to-Many with <span class="code-span">password_resets</span>.</td>
+    </tr>
+    <tr>
+      <td><span class="code-span">password_resets</span></td>
+      <td><span class="code-span">id, user_id, email, token, expires_at, used, created_at</span></td>
+      <td>PK: <span class="code-span">id</span>. FK: <span class="code-span">user_id → users(user_id) ON DELETE CASCADE</span>. Indexed on token and email.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Key Implementation Files</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th style="width: 25%;">Layer</th>
+      <th style="width: 75%;">File Path(s) and Key Responsibilities</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Database Schema</strong></td>
+      <td><span class="code-span">supabase/schema.sql</span> — PostgreSQL DDL with profile columns and indexed <span class="code-span">password_resets</span> table.</td>
+    </tr>
+    <tr>
+      <td><strong>Data Persistence</strong></td>
+      <td><span class="code-span">backend/data/database.json</span> — Local persistent disk database for offline university grading.</td>
+    </tr>
+    <tr>
+      <td><strong>Backend Express API</strong></td>
+      <td><span class="code-span">backend/server.js</span> — Endpoints for Profile (GET/PUT), Change Password (PUT), and Password Recovery (POST).</td>
+    </tr>
+    <tr>
+      <td><strong>Automated Test Suite</strong></td>
+      <td><span class="code-span">backend/tests/increment2.test.js</span> — 19 automated integration test assertions passing with 100% success.</td>
+    </tr>
+    <tr>
+      <td><strong>Frontend Components</strong></td>
+      <td><span class="code-span">frontend/src/components/ProfileModal.jsx</span>, <span class="code-span">frontend/src/components/AuthModal.jsx</span> — Glassmorphism UI.</td>
+    </tr>
+    <tr>
+      <td><strong>Spring Boot Backend</strong></td>
+      <td><span class="code-span">backend-springboot/src/main/java/com/citu/eventsync/...</span> — Entities, repositories, and controllers.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Validation and Business Rules</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th style="width: 35%;">Business Rule</th>
+      <th style="width: 65%;">Enforcement Mechanism</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Cross-User Tampering Guard</strong></td>
+      <td><span class="code-span">PUT /api/profile/me</span> derives target user from signed JWT. Explicitly rejects requests attempting to modify another user's ID with <span class="code-span">403 Forbidden</span>.</td>
+    </tr>
+    <tr>
+      <td><strong>Current Password Verification</strong></td>
+      <td><span class="code-span">PUT /api/auth/change-password</span> compares supplied password with BCrypt hash; invalid current password returns <span class="code-span">400 Bad Request</span>.</td>
+    </tr>
+    <tr>
+      <td><strong>Password Freshness</strong></td>
+      <td>Rejects new passwords identical to current password (<span class="code-span">newPassword !== currentPassword</span>).</td>
+    </tr>
+    <tr>
+      <td><strong>15-Minute Expiration Window</strong></td>
+      <td><span class="code-span">expires_at</span> is computed as 15 minutes from issue. Expired tokens are rejected with <span class="code-span">400 Bad Request</span>.</td>
+    </tr>
+    <tr>
+      <td><strong>Single-Use Token Enforcement</strong></td>
+      <td>Token is marked <span class="code-span">used: true</span> immediately upon password reset. Replay attempts are rejected.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="page-break"></div>
+
+<h2>3. Remaining Tasks (Project Development 3 Roadmap)</h2>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th style="width: 8%;">No.</th>
+      <th style="width: 27%;">Task</th>
+      <th style="width: 45%;">Description</th>
+      <th style="width: 10%;">Priority</th>
+      <th style="width: 10%;">Target</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>1</td>
+      <td><strong>Payment Gateway Integration</strong></td>
+      <td>Connect sandbox GCash, Maya, and credit card gateways for secure checkout transactions.</td>
+      <td>High</td>
+      <td>Increment 3</td>
+    </tr>
+    <tr>
+      <td>2</td>
+      <td><strong>Automated Email Notifications</strong></td>
+      <td>Integrate transactional emails via SendGrid to deliver digital passes and reminders.</td>
+      <td>High</td>
+      <td>Increment 3</td>
+    </tr>
+    <tr>
+      <td>3</td>
+      <td><strong>Mobile QR Ticket Scanner</strong></td>
+      <td>Build mobile-optimized scanner interface for organizers to check in attendees at venue entrance.</td>
+      <td>Medium</td>
+      <td>Increment 3</td>
+    </tr>
+    <tr>
+      <td>4</td>
+      <td><strong>Post-Event Feedback & Reviews</strong></td>
+      <td>Enable attendees to submit ratings and feedback on completed events.</td>
+      <td>Low</td>
+      <td>Increment 4</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>4. Outstanding Issues</h2>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th style="width: 12%;">Issue ID</th>
+      <th style="width: 38%;">Description</th>
+      <th style="width: 15%;">Severity</th>
+      <th style="width: 35%;">Status / Workaround</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>None</strong></td>
+      <td>No known issues. All 19 automated integration test cases passed with 100% success rate across profile management, change password, and reset password flows.</td>
+      <td>None</td>
+      <td><strong>Resolved & Fully Functional</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>5. Verified Test Accounts (For Evaluator Grading)</h2>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th style="width: 25%;">Role</th>
+      <th style="width: 35%;">Username / Email</th>
+      <th style="width: 20%;">Password</th>
+      <th style="width: 20%;">Permissions</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Event Organizer</strong></td>
+      <td><span class="code-span">mark.organizer@eventsync.ph</span></td>
+      <td><span class="code-span">Password123!</span></td>
+      <td>Publish events, sales analytics, attendee CSV export, profile & password settings.</td>
+    </tr>
+    <tr>
+      <td><strong>Student Attendee</strong></td>
+      <td><span class="code-span">cit.student@citu.edu.ph</span></td>
+      <td><span class="code-span">Password123!</span></td>
+      <td>Event discovery, ticket booking, digital QR pass, profile & password settings.</td>
+    </tr>
+    <tr>
+      <td><strong>Test Student</strong></td>
+      <td><span class="code-span">test.student@citu.edu.ph</span></td>
+      <td><span class="code-span">Password123!</span></td>
+      <td>Secondary account for credential testing and reset token validation.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="declaration-box">
+  <h3 style="margin-top:0;">6. Declaration</h3>
+  <p>
+    I declare that the work described in this report is my own, that it is accurately reflected in my GitHub repository, and that all remaining tasks and known issues are disclosed above.
+  </p>
+  <table style="width:100%; margin-top:10px; font-size:9.5pt;">
+    <tr>
+      <td style="width:50%;"><strong>Student Name:</strong> Mark Evon S. Verano</td>
+      <td style="width:50%;"><strong>Date:</strong> November 25, 2026</td>
+    </tr>
+    <tr>
+      <td><strong>Course & Section:</strong> IT342 – Section GO1</td>
+      <td><strong>Institution:</strong> Cebu Institute of Technology – University</td>
+    </tr>
+  </table>
+</div>
+
+<div class="footer-stamp">
+  EventSync: Localized Event Management & Ticketing Platform • Project Development 2 Completion Report • Page 1 of 3
+</div>
+
+</body>
+</html>

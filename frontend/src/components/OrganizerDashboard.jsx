@@ -5,7 +5,8 @@ export default function OrganizerDashboard({
   user,
   events,
   orders,
-  onOpenCreateEvent
+  onOpenCreateEvent,
+  onOpenProfile
 }) {
   // Requirement 3: Enforce Role-Based Access Control in Frontend
   if (user && user.role !== 'organizer') {
@@ -111,7 +112,17 @@ export default function OrganizerDashboard({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {onOpenProfile && (
+              <button
+                onClick={onOpenProfile}
+                className="btn-secondary text-xs py-2.5 px-4"
+                title="Edit profile information and password"
+              >
+                <span>Edit Profile & Security</span>
+              </button>
+            )}
+
             <button
               onClick={() => handleExportCSV(selectedEventId)}
               className="btn-secondary text-xs py-2.5 px-4"

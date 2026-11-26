@@ -1,120 +1,141 @@
 # EventSync: Localized Event Management and Ticketing Platform
 **Course:** IT342 – Systems Integration and Architecture 1  
 **Institution:** Cebu Institute of Technology – University (CIT-U)  
-**Author:** Mark Evon S. Verano  
+**Author:** Mark Evon S. Verano | Section GO1  
 **GitHub Repository:** [https://github.com/ObjPatik/EventSync](https://github.com/ObjPatik/EventSync)  
-**Assignment:** Project Increment 1 – User Accounts and Authentication  
-**Submission Deadline:** November 19, 2026, 9:00 PM / 21:30  
-**Submission Form:** [https://forms.gle/yvRC4QJQu3kDhX718](https://forms.gle/yvRC4QJQu3kDhX718)  
+**Assignment:** Project Development Increment 2 – User Profile Management, Reset Password, and Change Password  
+**Deadline:** November 25, 2026, at 11:59 PM  
+**Submission Form:** [https://forms.gle/dx1Anig7M1A4qcUt5](https://forms.gle/dx1Anig7M1A4qcUt5)  
+**Official Completion Report:** [`docs/Increment-2-Completion-Report.pdf`](./docs/Increment-2-Completion-Report.pdf)  
 
 ---
 
-## 📌 Project Increment 1 Implementation Overview
+## 📌 Project Increment 2 Implementation Overview
 
-This repository contains the complete implementation for **Project Development Increment 1: User Accounts and Authentication**, strictly aligned with the approved Software Requirements Specification (SRS).
-
-All three Minimum Functional Requirements are **fully functional across the Frontend, Backend, and Database**:
-
-### 1. User Account Creation
-- **Endpoint**: `POST /api/auth/register`
-- **Field Validation**: Validates full name, email format (`/^[^\s@]+@[^\s@]+\.[^\s@]+$/`), password minimum length (6+ characters), and role (`attendee` or `organizer`).
-- **Duplicate Prevention**: Case-insensitive unique email check against the database before creation; returns `409 Conflict: "An account with this email already exists"`.
-- **Password Security**: Passwords are encrypted before storage using **BCrypt** with salt (`bcryptjs.hash(password, 10)`). Plaintext passwords are never stored.
-- **Database Storage**: User profile, hashed password, role, and registration timestamp are persisted to PostgreSQL (Supabase) / local persistent store (`backend/data/database.json`).
-
-### 2. User Login and Logout
-- **Endpoint**: `POST /api/auth/login`
-- **Authentication**: Looks up user by email and compares entered password against stored BCrypt hash (`bcryptjs.compare()`).
-- **Error Handling**: Displays explicit error messages for empty fields and invalid credentials (`401 Unauthorized: "Invalid email or password"`).
-- **Session Security**: Issues signed JSON Web Tokens (JWT) containing user ID, email, and role.
-- **Logout Endpoint**: `POST /api/auth/logout` properly clears authenticated tokens and client session state.
-- **Protected Route Guards**: `authenticateToken` middleware inspects `Authorization: Bearer <token>` on protected endpoints (`GET /api/auth/me`, `/api/dashboard/*`). Unauthorized requests receive `401 Unauthorized`.
-
-### 3. Role-Based User Dashboards
-- **Attendee Dashboard** (`/dashboard/attendee`):
-  - Automatically redirects attendees upon login.
-  - Displays attendee profile, claimed entrance passes with unique verification codes (`ES-2026-XXXXXX`), QR representations, and registered events.
-  - Restricted from organizer administrative privileges.
-- **Organizer Dashboard** (`/dashboard/organizer`):
-  - Automatically redirects organizers upon login.
-  - Displays real-time sales KPIs (Total Revenue in ₱, Tickets Sold, Occupancy Rate).
-  - Event management and full attendee roster with **Export Attendees (CSV)**.
-- **Role-Based Access Control (RBAC)**:
-  - Frontend guards block unauthorized views.
-  - Backend middleware (`requireRole('organizer')` / `requireRole('attendee')`) returns `403 Forbidden` for cross-role privilege violations.
+This repository extends the **User Accounts and Authentication** module developed in Increment 1 by implementing **User Profile Management**, **Reset Password (Forgot Password)**, and **Change Password** functionalities. All features are fully functional and integrated across the frontend, backend, and database while preserving 100% of Increment 1 features.
 
 ---
 
-## 📁 Complete Project Architecture & Structure
+### 1. User Profile Management
+- **View Profile (`GET /api/profile/me`)**:
+  - Authenticated via JWT bearer token.
+  - Returns `user_id`, `name`, `email`, `role`, `phone`, `bio`, `avatar_url`, and `created_at`.
+- **Edit Profile (`PUT /api/profile/me`)**:
+  - Validates user input (full name required, 2–100 characters; phone format regex; bio up to 500 characters).
+  - Persists changes to the database (both local JSON and Supabase PostgreSQL).
+  - **Strict Authorization Guard**: Prevents lateral cross-user profile modifications. Derives user strictly from verified session JWT; attempts to mutate another user's ID are rejected with `403 Forbidden`.
+
+### 2. Reset Password (Forgot Password)
+- **Forgot Password UI**:
+  - Dedicated *"Forgot Password?"* workflow accessible on the sign-in modal.
+- **Identity Verification & Expiring Token Generation (`POST /api/auth/forgot-password`)**:
+  - User submits registered account email.
+  - Generates a cryptographically secure 32-byte hex token (`crypto.randomBytes`).
+  - Enforces a **15-minute expiration window** (`expires_at = NOW() + 15 mins`).
+  - Saved to `password_resets` table.
+- **Token Verification (`POST /api/auth/verify-reset-token`)**:
+  - Validates token existence, unconsumed status, and expiration.
+- **Password Reset Execution (`POST /api/auth/reset-password`)**:
+  - Validates token and checks new password (min 6 characters, confirmation match).
+  - Hashes new password with **BCrypt (10 salt rounds)** before storage.
+  - **Single-Use Enforcement**: Marks token as `used = true` immediately upon password update to prevent replay attacks. Subsequent attempts with the same token return `400 Bad Request`.
+
+### 3. Change Password
+- **Authenticated Password Rotation (`PUT /api/auth/change-password`)**:
+  - Authenticated endpoint accessible via the *"My Profile & Security"* modal.
+  - Requires verification of the current password against the stored BCrypt hash via `bcrypt.compare()`. Invalid current passwords receive `400 Bad Request`.
+  - Validates new password length (minimum 6 characters) and matches confirmation.
+  - Rejects reusing the identical current password (`newPassword !== currentPassword`).
+  - Hashes new password with BCrypt (10 salt rounds) and updates the database.
+  - **Invalidation of Previous Password**: The old password immediately fails subsequent authentication attempts (`401 Unauthorized`), ensuring complete credential security.
+
+---
+
+## 🧪 Automated Test Suite (19/19 Passing)
+
+EventSync includes a comprehensive automated integration test suite validating all functional and security requirements for Increment 2:
+
+```powershell
+cd backend
+node -e "
+const { spawn } = require('child_process');
+const env = { ...process.env, PORT: '8089', TEST_PORT: '8089' };
+const server = spawn('node', ['server.js'], { cwd: './', env, stdio: ['ignore', 'pipe', 'inherit'] });
+server.stdout.on('data', data => {
+  if (data.toString().includes('running on port 8089')) {
+    const test = spawn('node', ['tests/increment2.test.js'], { cwd: './', env, stdio: 'inherit' });
+    test.on('close', code => { server.kill(); process.exit(code); });
+  }
+});
+"
+```
+
+**Test Verification Results:**
+- ✅ **Test 1:** Authenticate Juan Dela Cruz for testing (`200 OK`)
+- ✅ **Test 2:** `GET /api/profile/me` returns authenticated user profile (`200 OK`)
+- ✅ **Test 3:** `PUT /api/profile/me` updates and persists profile fields (`200 OK`)
+- ✅ **Test 4:** `PUT /api/profile/me` rejects empty name with `400 Bad Request`
+- ✅ **Test 5:** `PUT /api/profile/me` rejects invalid phone format with `400 Bad Request`
+- ✅ **Test 6:** `PUT /api/profile/me` rejects cross-user profile tampering with `403 Forbidden`
+- ✅ **Test 7:** `GET /api/profile/me` rejects unauthenticated request with `401 Unauthorized`
+- ✅ **Test 8:** `PUT /api/auth/change-password` rejects incorrect current password (`400 Bad Request`)
+- ✅ **Test 9:** `PUT /api/auth/change-password` rejects mismatched confirmation password (`400 Bad Request`)
+- ✅ **Test 10:** `PUT /api/auth/change-password` rejects reusing identical password (`400 Bad Request`)
+- ✅ **Test 11:** `PUT /api/auth/change-password` succeeds with valid credentials (`200 OK`)
+- ✅ **Test 12:** Login with previous password is rejected with `401 Unauthorized`
+- ✅ **Test 13:** Login with new password succeeds and returns fresh JWT (`200 OK`)
+- ✅ **Test 14:** `POST /api/auth/forgot-password` returns `404 Not Found` for unregistered email
+- ✅ **Test 15:** `POST /api/auth/forgot-password` generates 15-minute expiring reset token (`200 OK`)
+- ✅ **Test 16:** `POST /api/auth/verify-reset-token` verifies active token status (`200 OK`)
+- ✅ **Test 17:** `POST /api/auth/reset-password` resets password and BCrypt hash (`200 OK`)
+- ✅ **Test 18:** `POST /api/auth/reset-password` rejects reused token — Single-Use Guard (`400 Bad Request`)
+- ✅ **Test 19:** Login with restored password succeeds (`200 OK`)
+
+---
+
+## 📁 Repository Structure
 
 ```text
 EventSync/
-├── frontend/                     # ReactJS Frontend (Vite + Tailwind CSS + Lucide Icons)
+├── docs/                                 # Documentation & Completion Reports
+│   ├── Increment-2-Completion-Report.pdf # Official PDF Report (CIT-U Template)
+│   ├── Increment-2-Completion-Report.md  # Markdown Completion Report
+│   └── Increment-2-Completion-Report.html# Formatted Printable Report Source
+├── frontend/                             # ReactJS Frontend (Vite + Tailwind CSS + Lucide Icons)
 │   ├── src/
 │   │   ├── components/
-│   │   │   ├── AuthModal.jsx             # User Account Creation & Login (BCrypt + JWT)
-│   │   │   ├── AttendeeDashboard.jsx     # Role-based Attendee Dashboard & Digital Passes
-│   │   │   ├── OrganizerDashboard.jsx    # Role-based Organizer Dashboard & CSV Export
-│   │   │   ├── EventDiscovery.jsx        # Public Event Discovery Feed with Search & Filters
-│   │   │   ├── EventCard.jsx             # Event Cards with Live Capacity Progress
-│   │   │   ├── EventDetailModal.jsx      # Ticket Selection with Concurrency Checks
-│   │   │   ├── DigitalTicketModal.jsx    # Digital Passes with Unique Code & Barcode
-│   │   │   ├── CreateEventModal.jsx      # Multi-tier Pricing & Capacity Management
-│   │   │   ├── MyTicketsView.jsx         # Attendee Verified Passes Viewer
-│   │   │   ├── Navbar.jsx                # Dynamic Role-based Navigation & Auth Controls
-│   │   │   └── SupabaseSettingsModal.jsx # Live Database Integration Connector
-│   │   ├── lib/
-│   │   │   ├── supabaseClient.js         # Supabase Client Initialization
-│   │   │   └── mockData.js               # Initial Seed Events & Demo Users
-│   │   ├── App.jsx                       # Root Application Orchestrator & Session Guards
-│   │   ├── index.css                     # Modern Glassmorphic Design System
-│   │   └── main.jsx                      # React Root Entrypoint
-│   ├── package.json
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   └── postcss.config.js
-├── backend/                      # Node.js & Express API Backend
-│   ├── src/
-│   │   └── server.js             # Auth Routes, BCrypt Hashing, JWT Sessions, RBAC Middleware
+│   │   │   ├── ProfileModal.jsx          # User Profile Management & Change Password Modal
+│   │   │   ├── AuthModal.jsx             # Auth (Login, Register & Forgot Password Flow)
+│   │   │   ├── AttendeeDashboard.jsx     # Attendee Dashboard with Profile Shortcuts
+│   │   │   ├── OrganizerDashboard.jsx    # Organizer Dashboard with Profile Shortcuts
+│   │   │   ├── EventDiscovery.jsx        # Public Event Discovery Feed
+│   │   │   ├── DigitalTicketModal.jsx    # Digital Passes with Unique Code
+│   │   │   ├── Navbar.jsx                # Navigation with User Profile Quick-Access
+│   │   │   └── ...
+│   │   ├── App.jsx                       # Root Application Orchestrator
+│   │   └── ...
+├── backend/                              # Express REST API Server
 │   ├── data/
-│   │   └── database.json         # Real Persistent Database Storage on Disk
+│   │   └── database.json                 # Persistent JSON Disk Database
 │   ├── tests/
-│   │   └── auth.test.js          # Automated Auth & Role Verification Test Suite
-│   ├── package.json
-│   └── .env.example
-├── backend-springboot/           # Enterprise Java Spring Boot 3 Backend (SRS Architecture)
-│   ├── pom.xml                   # Maven Configuration (Spring Web, Data JPA, PostgreSQL, SendGrid)
-│   ├── src/main/resources/
-│   │   └── application.properties # PostgreSQL & Database Connection Settings
-│   └── src/main/java/com/citu/eventsync/
-│       ├── EventSyncApplication.java
-│       ├── controller/           # UserController, EventController, OrderController, OrganizerController
-│       ├── model/                # User, Event, TicketType, Order, OrderItem JPA Entities
-│       ├── repository/           # Spring Data JPA Repositories with Pessimistic Write Lock
-│       └── service/              # EventService, OrderService, EmailService
-├── supabase/                     # PostgreSQL Cloud Database Architecture
-│   ├── schema.sql                # Complete ERD Schema, BCrypt Hash Support, & Row-locking Functions
-│   └── setup_guide.md            # Step-by-Step Cloud PostgreSQL Walkthrough
-└── README.md                     # Comprehensive Increment 1 Documentation & Setup Guide
-```
-
----
-
-## 🗄️ Database Schema (`users` Table)
-
-```sql
-CREATE TABLE users (
-    user_id SERIAL PRIMARY KEY,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(50) NOT NULL CHECK (role IN ('attendee', 'organizer', 'admin')),
-    oauth_id VARCHAR(255),
-    name VARCHAR(255) NOT NULL,
-    avatar_url TEXT,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-
-CREATE INDEX idx_users_email ON users(email);
+│   │   ├── increment2.test.js            # Increment 2 Automated Integration Test Suite (19 tests)
+│   │   └── auth.test.js                  # Increment 1 Auth Test Suite
+│   ├── server.js                         # Profile, Password Reset & Auth API Endpoints
+│   └── package.json
+├── backend-springboot/                   # Spring Boot 3 Architecture (SRS Aligned)
+│   ├── src/main/java/com/citu/eventsync/
+│   │   ├── controller/
+│   │   │   ├── ProfileController.java    # /api/profile/me (GET, PUT)
+│   │   │   └── UserController.java       # /api/auth/* (Registration, Login, Change & Reset Password)
+│   │   ├── model/
+│   │   │   ├── User.java                 # User entity with phone, bio, avatar
+│   │   │   └── PasswordReset.java        # PasswordReset entity with token expiration
+│   │   └── repository/
+│   │       ├── UserRepository.java
+│   │       └── PasswordResetRepository.java
+│   └── pom.xml
+└── supabase/
+    └── schema.sql                        # PostgreSQL DDL with profile columns & password_resets table
 ```
 
 ---
@@ -127,52 +148,27 @@ cd backend
 npm install
 npm start
 ```
-The server starts on port `8080`.
-*Note: Both Supabase PostgreSQL and the local persistent database (`backend/data/database.json`) are supported.*
+The server listens on port `8080`.
 
-### 2. Run Automated Auth Verification Tests
-Run the included test suite to verify all authentication and RBAC requirements:
-```powershell
-cd backend
-npm test
-```
-**Test Results:**
-- ✅ Test 1: Validation Error Handling (400 Bad Request)
-- ✅ Test 2: User Account Creation with BCrypt Hashing (201 Created)
-- ✅ Test 3: Duplicate Registration Prevention (409 Conflict)
-- ✅ Test 4: Invalid Password Rejection (401 Unauthorized)
-- ✅ Test 5: Valid Login & JWT Issuance (200 OK)
-- ✅ Test 6: Attendee Dashboard Access (200 OK)
-- ✅ Test 7: RBAC Protection - Attendee blocked from Organizer Dashboard (403 Forbidden)
-- ✅ Test 8: Organizer Login & Dashboard Access (200 OK)
-
-### 3. Start the React Frontend
-In a new terminal window:
+### 2. Start the Frontend
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
-Open your browser to: **`http://localhost:5173`**
+Open **`http://localhost:5173`** in your browser.
 
-### 4. Demo Accounts for Quick Grading
-| Role | Email | Password |
-| :--- | :--- | :--- |
-| **Organizer** | `mark.organizer@eventsync.ph` | `Password123!` |
-| **Attendee** | `cit.student@citu.edu.ph` | `Password123!` |
-*(Or click **Register** to create a brand new account).*
+### 3. Demo Accounts for Grading
+| Role | Username / Email | Default Password | Features Accessible |
+| :--- | :--- | :--- | :--- |
+| **Event Organizer** | `mark.organizer@eventsync.ph` | `Password123!` | Organizer Dashboard, Create Events, Sales Analytics, CSV Export, Profile & Security |
+| **Student Attendee** | `cit.student@citu.edu.ph` | `Password123!` | Attendee Dashboard, Event Discovery, Book Tickets, Digital Pass, Profile & Security |
+| **Test Student** | `test.student@citu.edu.ph` | `Password123!` | Credential verification & password reset testing |
 
 ---
 
-## 📦 Submission Guide
+## 📄 Completion Report
 
-1. Push your code to your individual GitHub repository:
-   ```bash
-   git add .
-   git commit -m "feat: complete Increment 1 user accounts and authentication module"
-   git remote add origin https://github.com/YOUR_USERNAME/EventSync.git
-   git branch -M main
-   git push -u origin main
-   ```
-2. Submit your GitHub repository URL to the official CIT-U Google Form:  
-   🔗 **[https://forms.gle/yvRC4QJQu3kDhX718](https://forms.gle/yvRC4QJQu3kDhX718)**
+The completed Project Development Increment 2 report is saved in:
+- 📄 **[`docs/Increment-2-Completion-Report.pdf`](./docs/Increment-2-Completion-Report.pdf)** (PDF format as requested)
+- 📝 **[`docs/Increment-2-Completion-Report.md`](./docs/Increment-2-Completion-Report.md)** (Markdown format for repository browsing)

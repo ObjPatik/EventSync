@@ -108,5 +108,5 @@ async function runTests() {
 }
 
 // Start server in background for testing
-require('./server.js');
+require('../server.js');
 setTimeout(runTests, 800);

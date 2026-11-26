@@ -33,6 +33,12 @@ public class User {
     @Column(nullable = false)
     private String name;
 
+    @Column(name = "phone")
+    private String phone;
+
+    @Column(name = "bio", columnDefinition = "TEXT")
+    private String bio;
+
     @Column(name = "avatar_url")
     private String avatarUrl;
 

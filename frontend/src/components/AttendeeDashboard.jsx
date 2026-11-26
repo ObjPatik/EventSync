@@ -5,7 +5,8 @@ export default function AttendeeDashboard({
   user,
   orders,
   onSelectOrder,
-  onBrowseEvents
+  onBrowseEvents,
+  onOpenProfile
 }) {
   const [copiedCode, setCopiedCode] = useState(null);
 
@@ -64,13 +65,24 @@ export default function AttendeeDashboard({
             </div>
           </div>
 
-          <button
-            onClick={onBrowseEvents}
-            className="btn-primary text-xs sm:text-sm py-2.5 px-5 shadow-lg shadow-indigo-500/20"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Discover Events in Cebu</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {onOpenProfile && (
+              <button
+                onClick={onOpenProfile}
+                className="py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-semibold border border-slate-700 transition-all flex items-center gap-2"
+              >
+                <User className="w-4 h-4 text-indigo-400" />
+                <span>My Profile & Password</span>
+              </button>
+            )}
+            <button
+              onClick={onBrowseEvents}
+              className="btn-primary text-xs sm:text-sm py-2.5 px-5 shadow-lg shadow-indigo-500/20"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Discover Events in Cebu</span>
+            </button>
+          </div>
         </div>
       </div>
 
