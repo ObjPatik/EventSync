@@ -117,6 +117,21 @@ Extends the authentication core by giving users comprehensive control over their
 
 ---
 
+##### Labeled Screenshots of Implementation & User Flow
+
+| Figure | Visual Evidence & Description |
+| :---: | :--- |
+| **Figure 1** | ![Step 1 - Sign In with Forgot Password Link](./screenshots/01-signin-forgot-password.png)<br>*(Step 1: Sign In interface showing role-based authentication tabs, quick-fill demo accounts, and the "Forgot Password?" entrypoint)* |
+| **Figure 2** | ![Step 2 - Forgot Password Token Request](./screenshots/02-forgot-password-request.png)<br>*(Step 2: Forgot Password recovery initiation; user enters registered email to request a 15-minute expiring single-use token)* |
+| **Figure 3** | ![Step 3 - Password Reset Execution](./screenshots/03-reset-password-token.png)<br>*(Step 3: Token verification and password reset modal with live real-time password strength meter and single-use guard)* |
+| **Figure 4** | ![Step 4 - User Profile Management](./screenshots/04-user-profile-management.png)<br>*(Step 4: User Profile view and edit interface with avatar, verified email badge, contact phone, and community bio fields)* |
+| **Figure 5** | ![Step 5 - Change Password with Verification](./screenshots/05-change-password-verification.png)<br>*(Step 5: Change Password tab requiring verification of current password, new password confirmation, and BCrypt security notice)* |
+| **Figure 6** | ![Step 6 - Attendee Dashboard Profile Shortcut](./screenshots/06-attendee-dashboard.png)<br>*(Step 6: Role-based Attendee Dashboard displaying claimed tickets, QR pass code, and quick-action "My Profile & Password" button)* |
+| **Figure 7** | ![Step 7 - Organizer Dashboard & CSV Roster Export](./screenshots/07-organizer-dashboard.png)<br>*(Step 7: Role-based Organizer Dashboard displaying real-time sales KPIs, attendee verification roster, and CSV export functionality)* |
+| **Figure 8** | ![Step 8 - Validation Error Handling](./screenshots/08-validation-error-sample.png)<br>*(Validation Demonstration: Enforced validation error banners rejecting incorrect current passwords and mismatched password confirmations)* |
+
+---
+
 ### 3. Remaining Tasks (Project Development 3 Roadmap)
 
 | No. | Task | Description | Priority | Target Increment |
