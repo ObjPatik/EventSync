@@ -1,20 +1,44 @@
 import React, { useState } from 'react';
-import { X, Calendar, MapPin, Tag, Plus, Trash2, Image, Layers, CheckCircle2 } from 'lucide-react';
+import { X, Plus, Trash2, AlertCircle } from 'lucide-react';
 
-export default function CreateEventModal({ onClose, onCreateEvent }) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [date, setDate] = useState('2026-12-15T09:00');
-  const [location, setLocation] = useState('');
-  const [category, setCategory] = useState('Technology');
-  const [bannerUrl, setBannerUrl] = useState('https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1000');
-  
+function toLocalInputValue(isoString) {
+  if (!isoString) return '2026-12-15T09:00';
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return '2026-12-15T09:00';
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export default function CreateEventModal({ initialEvent = null, onClose, onSaveEvent }) {
+  const isEditing = Boolean(initialEvent);
+
+  const [title, setTitle] = useState(initialEvent ? initialEvent.title : '');
+  const [description, setDescription] = useState(initialEvent ? initialEvent.description || '' : '');
+  const [date, setDate] = useState(initialEvent ? toLocalInputValue(initialEvent.date) : '2026-12-28T09:00');
+  const [location, setLocation] = useState(initialEvent ? initialEvent.location : '');
+  const [category, setCategory] = useState(initialEvent ? initialEvent.category || 'Technology' : 'Technology');
+  const [status, setStatus] = useState(initialEvent ? initialEvent.status || 'published' : 'published');
+  const [bannerUrl, setBannerUrl] = useState(
+    initialEvent && initialEvent.banner_url
+      ? initialEvent.banner_url
+      : 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=1000'
+  );
+
   // Dynamic Ticket Tiers (FR-005)
-  const [ticketTiers, setTicketTiers] = useState([
-    { name: 'General Admission', price: '250', quantity: '50' }
-  ]);
+  const [ticketTiers, setTicketTiers] = useState(() => {
+    if (initialEvent && Array.isArray(initialEvent.ticket_types) && initialEvent.ticket_types.length > 0) {
+      return initialEvent.ticket_types.map(t => ({
+        ticket_id: t.ticket_id,
+        name: t.name,
+        price: String(t.price),
+        quantity: String(t.initial_qty || t.available_qty)
+      }));
+    }
+    return [{ name: 'General Admission', price: '250', quantity: '50' }];
+  });
 
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleAddTier = () => {
     setTicketTiers([
@@ -37,35 +61,72 @@ export default function CreateEventModal({ onClose, onCreateEvent }) {
 
   const totalCapacity = ticketTiers.reduce((sum, t) => sum + (parseInt(t.quantity, 10) || 0), 0);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!title.trim() || !location.trim() || !date) {
-      setError('Please fill in all required event details (Title, Date, and Location).');
+    setError('');
+
+    if (!title.trim() || title.trim().length < 3) {
+      setError('Event title is required and must be at least 3 characters.');
+      return;
+    }
+    if (!location.trim() || location.trim().length < 3) {
+      setError('Venue / Location is required (minimum 3 characters).');
+      return;
+    }
+    if (!date) {
+      setError('Schedule date and time are required.');
       return;
     }
 
+    for (let i = 0; i < ticketTiers.length; i++) {
+      const t = ticketTiers[i];
+      if (!t.name.trim()) {
+        setError(`Ticket tier #${i + 1} requires a tier name.`);
+        return;
+      }
+      if (Number(t.price) < 0) {
+        setError(`Ticket tier "${t.name}" price cannot be negative.`);
+        return;
+      }
+      if (parseInt(t.quantity, 10) < 1 || Number.isNaN(parseInt(t.quantity, 10))) {
+        setError(`Ticket tier "${t.name}" quantity must be at least 1.`);
+        return;
+      }
+    }
+
     const formattedTiers = ticketTiers.map(t => ({
-      name: t.name.trim() || 'General Admission',
+      ticket_id: t.ticket_id,
+      name: t.name.trim(),
       price: parseFloat(t.price) || 0,
-      quantity: parseInt(t.quantity, 10) || 50
+      quantity: parseInt(t.quantity, 10) || 1
     }));
 
-    onCreateEvent({
-      title,
-      description,
-      date: new Date(date).toISOString(),
-      location,
-      category,
-      banner_url: bannerUrl,
-      capacity: totalCapacity,
-      ticket_tiers: formattedTiers
-    });
+    setIsSubmitting(true);
+    const res = await onSaveEvent(
+      {
+        title: title.trim(),
+        description: description.trim(),
+        date: new Date(date).toISOString(),
+        location: location.trim(),
+        category,
+        status,
+        banner_url: bannerUrl.trim(),
+        capacity: totalCapacity,
+        ticket_tiers: formattedTiers
+      },
+      initialEvent ? initialEvent.event_id : null
+    );
+    setIsSubmitting(false);
+
+    if (res && !res.ok) {
+      setError(res.error || 'Could not save event. Please check your inputs.');
+    }
   };
 
   return (
     <div className="modal-overlay">
       <div className="modal-content bg-slate-900 border border-slate-750 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl relative">
-        
+
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -77,22 +138,27 @@ export default function CreateEventModal({ onClose, onCreateEvent }) {
         {/* Header */}
         <div className="p-6 border-b border-slate-800 bg-slate-950/50">
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-black text-white">Create & Publish New Event</h2>
+            <h2 className="text-xl font-black text-white">
+              {isEditing ? `Edit Event #${initialEvent.event_id}` : 'Create & Publish New Event'}
+            </h2>
             <span className="text-xs bg-indigo-500/20 text-indigo-300 font-bold px-2 py-0.5 rounded-full border border-indigo-500/30">
               FR-004 & FR-005
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Fill in the event details and define capacity & ticket tiers
+            {isEditing
+              ? 'Update event schedule, venue, status, or adjust ticket tier inventory'
+              : 'Fill in the event details and define capacity & ticket pricing tiers'}
           </p>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
-          
+        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-5 max-h-[78vh] overflow-y-auto">
+
           {error && (
-            <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold">
-              {error}
+            <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-500/30 text-rose-300 text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
@@ -111,8 +177,8 @@ export default function CreateEventModal({ onClose, onCreateEvent }) {
             />
           </div>
 
-          {/* Category & Date */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Category, Status & Date */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
                 Category
@@ -132,6 +198,22 @@ export default function CreateEventModal({ onClose, onCreateEvent }) {
 
             <div>
               <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
+                Visibility Status
+              </label>
+              <select
+                value={status}
+                onChange={e => setStatus(e.target.value)}
+                className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
+              >
+                <option value="published">Published (Live)</option>
+                <option value="draft">Draft (Hidden)</option>
+                {isEditing && <option value="cancelled">Cancelled</option>}
+                {isEditing && <option value="completed">Completed</option>}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
                 Schedule Date & Time *
               </label>
               <input
@@ -139,7 +221,7 @@ export default function CreateEventModal({ onClose, onCreateEvent }) {
                 required
                 value={date}
                 onChange={e => setDate(e.target.value)}
-                className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
+                className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-indigo-500"
               />
             </div>
           </div>
@@ -194,7 +276,7 @@ export default function CreateEventModal({ onClose, onCreateEvent }) {
                   Ticket Capacity & Pricing Tiers (FR-005)
                 </span>
                 <span className="text-[11px] text-slate-400">
-                  Total Capacity: <strong className="text-indigo-400">{totalCapacity} attendees</strong>
+                  Total Allocated Capacity: <strong className="text-indigo-400">{totalCapacity} attendees</strong>
                 </span>
               </div>
 
@@ -225,6 +307,7 @@ export default function CreateEventModal({ onClose, onCreateEvent }) {
                       type="number"
                       placeholder="Price (₱)"
                       min="0"
+                      step="0.01"
                       value={tier.price}
                       onChange={e => handleTierChange(idx, 'price', e.target.value)}
                       className="w-full bg-slate-800 text-xs px-2.5 py-1.5 rounded-lg text-white border border-slate-700 focus:outline-none text-right"
@@ -267,9 +350,14 @@ export default function CreateEventModal({ onClose, onCreateEvent }) {
             </button>
             <button
               type="submit"
-              className="btn-primary text-xs py-2.5 px-6"
+              disabled={isSubmitting}
+              className="btn-primary text-xs py-2.5 px-6 disabled:opacity-50"
             >
-              Publish Event to Public Feed
+              {isSubmitting
+                ? 'Saving...'
+                : isEditing
+                ? 'Save Event Changes'
+                : 'Publish Event to Public Feed'}
             </button>
           </div>
 

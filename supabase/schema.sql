@@ -8,6 +8,7 @@
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
 -- Drop existing tables if needed (in correct dependency order)
+DROP TABLE IF EXISTS email_notifications CASCADE;
 DROP TABLE IF EXISTS password_resets CASCADE;
 DROP TABLE IF EXISTS order_items CASCADE;
 DROP TABLE IF EXISTS orders CASCADE;
@@ -79,6 +80,8 @@ CREATE TABLE orders (
     user_id INT NOT NULL REFERENCES users(user_id) ON DELETE RESTRICT,
     event_id INT NOT NULL REFERENCES events(event_id) ON DELETE RESTRICT,
     total_amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    payment_method VARCHAR(50) DEFAULT 'GCash',
+    payment_ref VARCHAR(100),
     status VARCHAR(50) DEFAULT 'completed' CHECK (status IN ('pending', 'completed', 'refunded', 'cancelled')),
     date TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -87,13 +90,15 @@ CREATE INDEX idx_orders_user ON orders(user_id);
 CREATE INDEX idx_orders_event ON orders(event_id);
 
 -- ------------------------------------------------------------------------
--- 5. ORDER_ITEM Table (Matches SRS ERD: ORDER_ITEM)
+-- 5. ORDER_ITEM Table (Matches SRS ERD: ORDER_ITEM + Gate Check-In)
 -- ------------------------------------------------------------------------
 CREATE TABLE order_items (
     item_id SERIAL PRIMARY KEY,
     order_id INT NOT NULL REFERENCES orders(order_id) ON DELETE CASCADE,
     ticket_id INT NOT NULL REFERENCES ticket_types(ticket_id) ON DELETE RESTRICT,
     unique_code VARCHAR(100) UNIQUE NOT NULL,
+    checked_in BOOLEAN DEFAULT FALSE,
+    checked_in_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -115,6 +120,25 @@ CREATE TABLE password_resets (
 
 CREATE INDEX idx_password_resets_token ON password_resets(token);
 CREATE INDEX idx_password_resets_email ON password_resets(email);
+
+-- ------------------------------------------------------------------------
+-- 7. EMAIL_NOTIFICATIONS Table (Matches SRS FR-012 & FR-013: SendGrid Log)
+-- ------------------------------------------------------------------------
+CREATE TABLE email_notifications (
+    notification_id SERIAL PRIMARY KEY,
+    type VARCHAR(50) NOT NULL CHECK (type IN ('ticket_receipt', 'event_reminder', 'order_cancellation')),
+    order_id INT REFERENCES orders(order_id) ON DELETE SET NULL,
+    event_id INT REFERENCES events(event_id) ON DELETE SET NULL,
+    user_id INT REFERENCES users(user_id) ON DELETE CASCADE,
+    recipient_email VARCHAR(255) NOT NULL,
+    subject VARCHAR(255) NOT NULL,
+    provider VARCHAR(100) DEFAULT 'SendGrid API',
+    status VARCHAR(50) DEFAULT 'delivered',
+    sent_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_email_notifications_user ON email_notifications(user_id);
+CREATE INDEX idx_email_notifications_event ON email_notifications(event_id);
 
 -- ------------------------------------------------------------------------
 -- 7. ATOMIC PURCHASE TRANSACTION FUNCTION (Prevents Overselling / Race Conditions)

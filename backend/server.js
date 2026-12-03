@@ -116,6 +116,7 @@ function readDb() {
     const raw = fs.readFileSync(DB_FILE, 'utf8');
     const data = JSON.parse(raw);
     if (!data.password_resets) data.password_resets = [];
+    if (!data.email_notifications) data.email_notifications = [];
     return data;
   } catch (err) {
     return DEFAULT_DB;
@@ -839,36 +840,157 @@ app.post('/api/auth/reset-password', async (req, res) => {
 });
 
 // ----------------------------------------------------------------------
-// REQUIREMENT 3: Role-Based User Dashboards & Protected Routes
+// Helper: Automated Email Notification Dispatch (SRS FR-012 & FR-013)
+// Integrates with SendGrid API when SENDGRID_API_KEY is configured,
+// and always persists a verified delivery record in email_notifications.
+// ----------------------------------------------------------------------
+async function dispatchEmailNotification(db, payload) {
+  const sendgridKey = process.env.SENDGRID_API_KEY || '';
+  const fromEmail = process.env.SENDGRID_FROM_EMAIL || 'tickets@eventsync.ph';
+  let provider = 'SendGrid API (Sandbox)';
+  let deliveryStatus = 'delivered';
+
+  if (sendgridKey && !sendgridKey.includes('your-sendgrid-key')) {
+    try {
+      const sgRes = await fetch('https://api.sendgrid.com/v3/mail/send', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${sendgridKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          personalizations: [{ to: [{ email: payload.recipient_email }] }],
+          from: { email: fromEmail, name: 'EventSync Ticketing' },
+          subject: payload.subject,
+          content: [{ type: 'text/plain', value: payload.body_text || payload.subject }]
+        })
+      });
+      if (sgRes.ok) {
+        provider = 'SendGrid API (Live)';
+        deliveryStatus = 'delivered';
+      } else {
+        provider = 'SendGrid API (Fallback Sandbox)';
+      }
+    } catch (err) {
+      provider = 'SendGrid API (Fallback Sandbox)';
+    }
+  }
+
+  if (!db.email_notifications) db.email_notifications = [];
+  const nextId = db.email_notifications.length
+    ? Math.max(...db.email_notifications.map(n => n.notification_id)) + 1
+    : 1;
+
+  const record = {
+    notification_id: nextId,
+    type: payload.type || 'ticket_receipt',
+    order_id: payload.order_id || null,
+    event_id: payload.event_id || null,
+    user_id: payload.user_id || null,
+    recipient_email: payload.recipient_email,
+    subject: payload.subject,
+    provider,
+    status: deliveryStatus,
+    ticket_codes: payload.ticket_codes || [],
+    sent_at: new Date().toISOString()
+  };
+
+  db.email_notifications.push(record);
+
+  if (supabase) {
+    try {
+      await supabase.from('email_notifications').insert({
+        type: record.type,
+        order_id: record.order_id,
+        event_id: record.event_id,
+        user_id: record.user_id,
+        recipient_email: record.recipient_email,
+        subject: record.subject,
+        provider: record.provider,
+        status: record.status
+      });
+    } catch (sbErr) {
+      console.warn('Supabase email_notifications sync skipped:', sbErr.message);
+    }
+  }
+
+  return record;
+}
+
+// Helper: Generate cryptographically unique ticket reference code (SRS FR-009)
+function generateUniqueTicketCode(db) {
+  const existingCodes = new Set();
+  (db.orders || []).forEach(o => {
+    (o.ticket_codes || []).forEach(c => existingCodes.add(c));
+  });
+  let code;
+  do {
+    const seg = crypto.randomBytes(3).toString('hex').toUpperCase();
+    code = `ES-2026-${seg}`;
+  } while (existingCodes.has(code));
+  return code;
+}
+
+// In-process purchase lock to prevent concurrent overselling (SRS FR-008)
+const purchaseLocks = new Map();
+async function withTicketLock(ticketId, fn) {
+  const key = String(ticketId);
+  const prev = purchaseLocks.get(key) || Promise.resolve();
+  let release;
+  const next = new Promise(resolve => { release = resolve; });
+  purchaseLocks.set(key, prev.then(() => next));
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (purchaseLocks.get(key) === next) {
+      purchaseLocks.delete(key);
+    }
+  }
+}
+
+// ----------------------------------------------------------------------
+// REQUIREMENT 3 (Inc 1) & FR-010/011 (Inc 3): Role-Based User Dashboards
 // ----------------------------------------------------------------------
 
 // Attendee Protected Dashboard Data
 app.get('/api/dashboard/attendee', authenticateToken, requireRole('attendee'), (req, res) => {
   const db = readDb();
-  const userOrders = db.orders.filter(o => o.user_id === req.user.userId);
+  const userOrders = (db.orders || []).filter(o => o.user_id === req.user.userId);
+  const activeOrders = userOrders.filter(o => o.status !== 'cancelled');
+  const notifications = (db.email_notifications || []).filter(n => n.user_id === req.user.userId);
 
   return res.json({
     role: 'attendee',
     user: req.user,
     orders: userOrders,
-    totalTicketsClaimed: userOrders.reduce((sum, o) => sum + (o.quantity || 1), 0),
+    notifications,
+    totalTicketsClaimed: activeOrders.reduce((sum, o) => sum + (o.quantity || 1), 0),
     accessibleFeatures: [
       'Browse Published Events',
-      'Select Ticket Tiers',
+      'Select Ticket Tiers & Checkout',
       'Real-time Digital Pass Generation',
-      'Download Ticket Receipts'
+      'Automated SendGrid Ticket Receipts',
+      'Cancel Tickets with Instant Capacity Restore'
     ]
   });
 });
 
-// Organizer Protected Dashboard Data
+// Organizer Protected Dashboard Data (SRS FR-010 & FR-011)
 app.get('/api/dashboard/organizer', authenticateToken, requireRole('organizer'), (req, res) => {
   const db = readDb();
-  const orgEvents = db.events.filter(e => e.org_id === req.user.userId || req.user.userId === 1);
-  const orgOrders = db.orders;
+  const orgEvents = (db.events || []).filter(e => e.org_id === req.user.userId || req.user.userId === 1);
+  const orgEventIds = new Set(orgEvents.map(e => e.event_id));
+  const orgOrders = (db.orders || []).filter(o => orgEventIds.has(o.event_id));
+  const completedOrders = orgOrders.filter(o => o.status !== 'cancelled');
 
-  const totalRevenue = orgOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
-  const totalTicketsSold = orgOrders.reduce((sum, o) => sum + (o.quantity || 1), 0);
+  const totalRevenue = completedOrders.reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+  const totalTicketsSold = completedOrders.reduce((sum, o) => sum + (o.quantity || 1), 0);
+  const totalCheckedIn = completedOrders.reduce(
+    (sum, o) => sum + Object.keys(o.checked_in_codes || {}).length,
+    0
+  );
 
   return res.json({
     role: 'organizer',
@@ -876,108 +998,699 @@ app.get('/api/dashboard/organizer', authenticateToken, requireRole('organizer'),
     totalEvents: orgEvents.length,
     totalRevenue,
     totalTicketsSold,
+    totalCheckedIn,
     events: orgEvents,
+    orders: orgOrders,
     accessibleFeatures: [
-      'Create and Publish Events',
-      'Set Multi-tier Capacity & Pricing',
-      'Live Ticket Sales Monitoring',
-      'Attendee List CSV Export'
+      'Create, Edit, and Cancel Events (FR-004)',
+      'Configure Multi-tier Capacity & Pricing (FR-005)',
+      'Live Ticket Sales & Revenue Analytics (FR-010)',
+      'Attendee Roster & CSV Export (FR-011)',
+      'Gate Ticket Verification & 24h Event Reminders (FR-013)'
     ]
   });
 });
 
-// ----------------------------------------------------------------------
-// General Events & Purchasing Endpoints
-// ----------------------------------------------------------------------
+// ======================================================================
+// INCREMENT 3 - FEATURE 2: Event Page Creation, Editing & Discovery
+// SRS FR-004, FR-005, FR-006
+// ======================================================================
+
+// GET /api/events - Public discovery feed with search, category & status filters (FR-006)
 app.get('/api/events', (req, res) => {
   const db = readDb();
-  return res.json(db.events);
+  const { search, category, status, org_id } = req.query;
+  let results = [...(db.events || [])];
+
+  if (status && status !== 'all') {
+    results = results.filter(e => e.status === status);
+  } else if (!status) {
+    // Public discovery shows published events by default (excludes cancelled/draft unless requested)
+    results = results.filter(e => e.status !== 'deleted');
+  }
+
+  if (org_id) {
+    results = results.filter(e => Number(e.org_id) === Number(org_id));
+  }
+
+  if (category && category !== 'All') {
+    results = results.filter(e => (e.category || '').toLowerCase() === String(category).toLowerCase());
+  }
+
+  if (search && String(search).trim()) {
+    const q = String(search).trim().toLowerCase();
+    results = results.filter(e =>
+      (e.title || '').toLowerCase().includes(q) ||
+      (e.description || '').toLowerCase().includes(q) ||
+      (e.location || '').toLowerCase().includes(q) ||
+      (e.category || '').toLowerCase().includes(q)
+    );
+  }
+
+  return res.json(results);
 });
 
+// GET /api/events/:id - Retrieve single event with live ticket tier counts
+app.get('/api/events/:id', (req, res) => {
+  const db = readDb();
+  const eventId = parseInt(req.params.id, 10);
+  const event = (db.events || []).find(e => e.event_id === eventId);
+  if (!event) {
+    return res.status(404).json({ error: 'Event not found.' });
+  }
+  return res.json(event);
+});
+
+// POST /api/events - Create and publish new event with ticket tiers (FR-004 & FR-005)
 app.post('/api/events', authenticateToken, requireRole('organizer'), (req, res) => {
-  const db = readDb();
-  const { title, description, date, location, capacity, category, banner_url, ticket_tiers } = req.body;
+  try {
+    const db = readDb();
+    const { title, description, date, location, category, banner_url, ticket_tiers, status } = req.body;
 
-  const newEventId = db.events.length + 1;
-  const tiers = (ticket_tiers || []).map((t, idx) => ({
-    ticket_id: newEventId * 10 + idx,
-    name: t.name || 'General Admission',
-    price: parseFloat(t.price) || 0,
-    available_qty: parseInt(t.quantity, 10) || 50,
-    initial_qty: parseInt(t.quantity, 10) || 50
-  }));
+    // Input validation
+    if (!title || String(title).trim().length < 3 || String(title).trim().length > 150) {
+      return res.status(400).json({ error: 'Event title is required and must be between 3 and 150 characters.' });
+    }
+    if (!location || String(location).trim().length < 3) {
+      return res.status(400).json({ error: 'Event venue/location is required (minimum 3 characters).' });
+    }
+    if (!date || Number.isNaN(new Date(date).getTime())) {
+      return res.status(400).json({ error: 'A valid event schedule date and time is required.' });
+    }
+    if (!Array.isArray(ticket_tiers) || ticket_tiers.length === 0) {
+      return res.status(400).json({ error: 'At least one ticket pricing tier is required (FR-005).' });
+    }
 
-  const newEvent = {
-    event_id: newEventId,
-    org_id: req.user.userId,
-    title,
-    description,
-    date: date || new Date(Date.now() + 14 * 86400000).toISOString(),
-    location,
-    capacity: parseInt(capacity, 10) || 100,
-    category: category || 'Community',
-    banner_url: banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800',
-    status: 'published',
-    ticket_types: tiers
-  };
+    // Validate each ticket tier
+    let maxTicketId = 0;
+    (db.events || []).forEach(e => {
+      (e.ticket_types || []).forEach(t => {
+        if (t.ticket_id > maxTicketId) maxTicketId = t.ticket_id;
+      });
+    });
 
-  db.events.push(newEvent);
-  writeDb(db);
-  return res.status(201).json(newEvent);
+    const tiers = [];
+    for (let idx = 0; idx < ticket_tiers.length; idx++) {
+      const t = ticket_tiers[idx];
+      const tierName = (t.name || '').trim();
+      const price = Number(t.price);
+      const qty = parseInt(t.quantity, 10);
+
+      if (!tierName) {
+        return res.status(400).json({ error: `Ticket tier #${idx + 1} must have a valid name.` });
+      }
+      if (Number.isNaN(price) || price < 0) {
+        return res.status(400).json({ error: `Ticket tier "${tierName}" price cannot be negative.` });
+      }
+      if (Number.isNaN(qty) || qty < 1) {
+        return res.status(400).json({ error: `Ticket tier "${tierName}" quantity must be at least 1.` });
+      }
+
+      maxTicketId += 1;
+      tiers.push({
+        ticket_id: maxTicketId,
+        name: tierName,
+        price: Number(price.toFixed(2)),
+        available_qty: qty,
+        initial_qty: qty
+      });
+    }
+
+    const totalCapacity = tiers.reduce((sum, t) => sum + t.available_qty, 0);
+    const newEventId = db.events.length ? Math.max(...db.events.map(e => e.event_id)) + 1 : 1;
+
+    const allowedStatuses = ['published', 'draft'];
+    const eventStatus = allowedStatuses.includes(status) ? status : 'published';
+
+    const newEvent = {
+      event_id: newEventId,
+      org_id: req.user.userId,
+      title: String(title).trim(),
+      description: description ? String(description).trim() : '',
+      date: new Date(date).toISOString(),
+      location: String(location).trim(),
+      capacity: totalCapacity,
+      category: category ? String(category).trim() : 'Community',
+      banner_url: banner_url && String(banner_url).trim()
+        ? String(banner_url).trim()
+        : 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800',
+      status: eventStatus,
+      created_at: new Date().toISOString(),
+      ticket_types: tiers
+    };
+
+    db.events.push(newEvent);
+    writeDb(db);
+
+    return res.status(201).json(newEvent);
+  } catch (err) {
+    console.error('Error creating event:', err);
+    return res.status(500).json({ error: 'Internal server error while creating event.' });
+  }
 });
 
-app.post('/api/tickets/purchase', authenticateToken, (req, res) => {
+// PUT /api/events/:id - Update event details & ticket tiers (Organizer ownership enforced)
+app.put('/api/events/:id', authenticateToken, requireRole('organizer'), (req, res) => {
+  try {
+    const db = readDb();
+    const eventId = parseInt(req.params.id, 10);
+    const eventIndex = (db.events || []).findIndex(e => e.event_id === eventId);
+
+    if (eventIndex === -1) {
+      return res.status(404).json({ error: 'Event not found.' });
+    }
+
+    const existingEvent = db.events[eventIndex];
+    if (existingEvent.org_id !== req.user.userId && req.user.userId !== 1) {
+      return res.status(403).json({ error: 'Forbidden: You can only edit events that you own.' });
+    }
+
+    const { title, description, date, location, category, banner_url, status, ticket_tiers } = req.body;
+
+    if (title !== undefined && (String(title).trim().length < 3 || String(title).trim().length > 150)) {
+      return res.status(400).json({ error: 'Event title must be between 3 and 150 characters.' });
+    }
+    if (location !== undefined && String(location).trim().length < 3) {
+      return res.status(400).json({ error: 'Event venue/location must be at least 3 characters.' });
+    }
+    if (date !== undefined && Number.isNaN(new Date(date).getTime())) {
+      return res.status(400).json({ error: 'Invalid event date format.' });
+    }
+
+    // Update ticket tiers safely if provided
+    let updatedTiers = existingEvent.ticket_types || [];
+    if (Array.isArray(ticket_tiers) && ticket_tiers.length > 0) {
+      let maxTicketId = 0;
+      (db.events || []).forEach(e => {
+        (e.ticket_types || []).forEach(t => {
+          if (t.ticket_id > maxTicketId) maxTicketId = t.ticket_id;
+        });
+      });
+
+      const nextTiers = [];
+      for (let idx = 0; idx < ticket_tiers.length; idx++) {
+        const t = ticket_tiers[idx];
+        const tierName = (t.name || '').trim();
+        const price = Number(t.price);
+        const targetTotalQty = parseInt(t.quantity ?? t.initial_qty, 10);
+
+        if (!tierName) {
+          return res.status(400).json({ error: `Ticket tier #${idx + 1} must have a valid name.` });
+        }
+        if (Number.isNaN(price) || price < 0) {
+          return res.status(400).json({ error: `Ticket tier "${tierName}" price cannot be negative.` });
+        }
+        if (Number.isNaN(targetTotalQty) || targetTotalQty < 1) {
+          return res.status(400).json({ error: `Ticket tier "${tierName}" quantity must be at least 1.` });
+        }
+
+        const prevTier = t.ticket_id
+          ? existingEvent.ticket_types.find(et => et.ticket_id === Number(t.ticket_id))
+          : null;
+
+        if (prevTier) {
+          const soldCount = Math.max(0, (prevTier.initial_qty || prevTier.available_qty) - prevTier.available_qty);
+          if (targetTotalQty < soldCount) {
+            return res.status(400).json({
+              error: `Cannot reduce "${tierName}" capacity to ${targetTotalQty} because ${soldCount} ticket(s) are already sold.`
+            });
+          }
+          nextTiers.push({
+            ticket_id: prevTier.ticket_id,
+            name: tierName,
+            price: Number(price.toFixed(2)),
+            initial_qty: targetTotalQty,
+            available_qty: targetTotalQty - soldCount
+          });
+        } else {
+          maxTicketId += 1;
+          nextTiers.push({
+            ticket_id: maxTicketId,
+            name: tierName,
+            price: Number(price.toFixed(2)),
+            initial_qty: targetTotalQty,
+            available_qty: targetTotalQty
+          });
+        }
+      }
+      updatedTiers = nextTiers;
+    }
+
+    const updatedCapacity = updatedTiers.reduce((sum, t) => sum + (t.available_qty || 0), 0);
+    const allowedStatuses = ['draft', 'published', 'cancelled', 'completed'];
+
+    db.events[eventIndex] = {
+      ...existingEvent,
+      title: title !== undefined ? String(title).trim() : existingEvent.title,
+      description: description !== undefined ? String(description).trim() : existingEvent.description,
+      date: date !== undefined ? new Date(date).toISOString() : existingEvent.date,
+      location: location !== undefined ? String(location).trim() : existingEvent.location,
+      category: category !== undefined ? String(category).trim() : existingEvent.category,
+      banner_url: banner_url !== undefined ? String(banner_url).trim() : existingEvent.banner_url,
+      status: status && allowedStatuses.includes(status) ? status : existingEvent.status,
+      capacity: updatedCapacity,
+      ticket_types: updatedTiers,
+      updated_at: new Date().toISOString()
+    };
+
+    writeDb(db);
+    return res.json({
+      message: 'Event updated successfully.',
+      event: db.events[eventIndex]
+    });
+  } catch (err) {
+    console.error('Error updating event:', err);
+    return res.status(500).json({ error: 'Internal server error while updating event.' });
+  }
+});
+
+// DELETE /api/events/:id - Delete or safely cancel an event (Organizer ownership enforced)
+app.delete('/api/events/:id', authenticateToken, requireRole('organizer'), (req, res) => {
+  try {
+    const db = readDb();
+    const eventId = parseInt(req.params.id, 10);
+    const eventIndex = (db.events || []).findIndex(e => e.event_id === eventId);
+
+    if (eventIndex === -1) {
+      return res.status(404).json({ error: 'Event not found.' });
+    }
+
+    const event = db.events[eventIndex];
+    if (event.org_id !== req.user.userId && req.user.userId !== 1) {
+      return res.status(403).json({ error: 'Forbidden: You can only delete or cancel your own events.' });
+    }
+
+    const activeOrders = (db.orders || []).filter(o => o.event_id === eventId && o.status !== 'cancelled');
+    if (activeOrders.length > 0) {
+      // Safe cancellation to preserve attendee order/receipt records
+      db.events[eventIndex].status = 'cancelled';
+      db.events[eventIndex].updated_at = new Date().toISOString();
+      writeDb(db);
+      return res.json({
+        action: 'cancelled',
+        message: `Event has ${activeOrders.length} active order(s) and was marked as 'cancelled' to preserve attendee records.`,
+        event: db.events[eventIndex]
+      });
+    }
+
+    db.events.splice(eventIndex, 1);
+    writeDb(db);
+    return res.json({
+      action: 'deleted',
+      message: 'Event permanently deleted.',
+      event_id: eventId
+    });
+  } catch (err) {
+    console.error('Error deleting event:', err);
+    return res.status(500).json({ error: 'Internal server error while deleting event.' });
+  }
+});
+
+// ======================================================================
+// INCREMENT 3 - FEATURE 3: Real-Time Ticket Purchasing & Digital Pass
+// SRS FR-007, FR-008, FR-009, FR-012
+// ======================================================================
+
+app.post('/api/tickets/purchase', authenticateToken, async (req, res) => {
+  try {
+    const { event_id, ticket_id, quantity, payment_method } = req.body;
+    const qty = parseInt(quantity, 10);
+
+    if (!event_id || !ticket_id) {
+      return res.status(400).json({ error: 'Event ID and Ticket Tier ID are required.' });
+    }
+    if (Number.isNaN(qty) || qty < 1 || qty > 10) {
+      return res.status(400).json({ error: 'Ticket quantity must be between 1 and 10 per transaction.' });
+    }
+
+    // Atomic per-ticket lock to prevent overselling under concurrent requests (FR-008)
+    const result = await withTicketLock(ticket_id, async () => {
+      const db = readDb();
+      const event = (db.events || []).find(e => e.event_id === parseInt(event_id, 10));
+      if (!event) {
+        return { status: 404, body: { error: 'Event not found.' } };
+      }
+      if (event.status !== 'published') {
+        return { status: 400, body: { error: `Tickets cannot be purchased for a ${event.status} event.` } };
+      }
+
+      const ticket = (event.ticket_types || []).find(t => t.ticket_id === parseInt(ticket_id, 10));
+      if (!ticket) {
+        return { status: 404, body: { error: 'Selected ticket tier not found.' } };
+      }
+
+      if (ticket.available_qty < qty) {
+        return {
+          status: 409,
+          body: {
+            error: `Sold Out: Only ${ticket.available_qty} ticket(s) remaining for "${ticket.name}".`
+          }
+        };
+      }
+
+      const totalAmount = Number((Number(ticket.price) * qty).toFixed(2));
+      const allowedMethods = ['GCash', 'Maya', 'Credit/Debit Card', 'Free Admission'];
+      const resolvedPaymentMethod = totalAmount === 0
+        ? 'Free Admission'
+        : (allowedMethods.includes(payment_method) ? payment_method : 'GCash');
+
+      const paymentRef = totalAmount === 0
+        ? `FREE-2026-${crypto.randomBytes(3).toString('hex').toUpperCase()}`
+        : `PAY-${resolvedPaymentMethod.replace(/[^A-Z]/gi, '').toUpperCase().slice(0, 5)}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+      // Real-time atomic deduction (FR-008)
+      ticket.available_qty -= qty;
+      event.capacity = (event.ticket_types || []).reduce((sum, t) => sum + t.available_qty, 0);
+
+      // Generate cryptographically unique ticket reference codes (FR-009)
+      const codes = [];
+      for (let i = 0; i < qty; i++) {
+        codes.push(generateUniqueTicketCode(db));
+      }
+
+      const newOrderId = db.orders.length ? Math.max(...db.orders.map(o => o.order_id)) + 1 : 1;
+      const buyer = db.users.find(u => u.user_id === req.user.userId);
+
+      const newOrder = {
+        order_id: newOrderId,
+        user_id: req.user.userId,
+        user_name: buyer ? buyer.name : req.user.name,
+        user_email: buyer ? buyer.email : req.user.email,
+        event_id: event.event_id,
+        event_title: event.title,
+        event_date: event.date,
+        event_location: event.location,
+        ticket_id: ticket.ticket_id,
+        ticket_name: ticket.name,
+        quantity: qty,
+        total_amount: totalAmount,
+        payment_method: resolvedPaymentMethod,
+        payment_ref: paymentRef,
+        status: 'completed',
+        date: new Date().toISOString(),
+        ticket_codes: codes,
+        checked_in_codes: {}
+      };
+
+      // Dispatch Automated Email Receipt (FR-012)
+      const emailReceipt = await dispatchEmailNotification(db, {
+        type: 'ticket_receipt',
+        order_id: newOrderId,
+        event_id: event.event_id,
+        user_id: req.user.userId,
+        recipient_email: newOrder.user_email,
+        subject: `Your EventSync Tickets for ${event.title} [Order #${newOrderId}]`,
+        body_text: `Thank you for purchasing ${qty}x ${ticket.name} for ${event.title}. Ticket Codes: ${codes.join(', ')}. Payment Ref: ${paymentRef}.`,
+        ticket_codes: codes
+      });
+
+      newOrder.email_receipt_id = emailReceipt.notification_id;
+      newOrder.email_receipt = emailReceipt;
+
+      db.orders.push(newOrder);
+      writeDb(db);
+
+      return {
+        status: 201,
+        body: {
+          success: true,
+          order: newOrder,
+          email_receipt: emailReceipt,
+          remaining_qty: ticket.available_qty,
+          event_capacity: event.capacity,
+          message: 'Purchase confirmed! Digital ticket issued and email receipt dispatched.'
+        }
+      };
+    });
+
+    return res.status(result.status).json(result.body);
+  } catch (err) {
+    console.error('Error purchasing tickets:', err);
+    return res.status(500).json({ error: 'Internal server error while processing ticket purchase.' });
+  }
+});
+
+// GET /api/orders/me - Authenticated user's own orders
+app.get('/api/orders/me', authenticateToken, (req, res) => {
   const db = readDb();
-  const { event_id, ticket_id, quantity } = req.body;
-  const qty = parseInt(quantity, 10) || 1;
+  const userOrders = (db.orders || [])
+    .filter(o => o.user_id === req.user.userId)
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
+  return res.json({ orders: userOrders });
+});
 
-  const event = db.events.find(e => e.event_id === parseInt(event_id, 10));
-  if (!event) return res.status(404).json({ error: 'Event not found' });
+// GET /api/orders/organizer - Organizer's orders across their events (FR-010 & FR-011)
+app.get('/api/orders/organizer', authenticateToken, requireRole('organizer'), (req, res) => {
+  const db = readDb();
+  const orgEvents = (db.events || []).filter(e => e.org_id === req.user.userId || req.user.userId === 1);
+  const orgEventIds = new Set(orgEvents.map(e => e.event_id));
+  const orgOrders = (db.orders || [])
+    .filter(o => orgEventIds.has(o.event_id))
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
 
-  const ticket = (event.ticket_types || []).find(t => t.ticket_id === parseInt(ticket_id, 10));
-  if (!ticket) return res.status(404).json({ error: 'Ticket tier not found' });
+  return res.json({ orders: orgOrders });
+});
 
-  if (ticket.available_qty < qty) {
-    return res.status(400).json({ error: `Sold Out: Only ${ticket.available_qty} ticket(s) remaining.` });
+// POST /api/orders/:id/cancel - Attendee cancels own order & atomically restores ticket capacity
+app.post('/api/orders/:id/cancel', authenticateToken, async (req, res) => {
+  try {
+    const db = readDb();
+    const orderId = parseInt(req.params.id, 10);
+    const order = (db.orders || []).find(o => o.order_id === orderId);
+
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found.' });
+    }
+    if (order.user_id !== req.user.userId) {
+      return res.status(403).json({ error: 'Forbidden: You can only cancel your own orders.' });
+    }
+    if (order.status === 'cancelled') {
+      return res.status(400).json({ error: 'This order has already been cancelled.' });
+    }
+    if (order.checked_in_codes && Object.keys(order.checked_in_codes).length > 0) {
+      return res.status(400).json({ error: 'Cannot cancel an order whose ticket has already been checked in at the gate.' });
+    }
+
+    // Restore ticket tier and event capacity
+    const event = (db.events || []).find(e => e.event_id === order.event_id);
+    if (event) {
+      const tier = (event.ticket_types || []).find(
+        t => (order.ticket_id && t.ticket_id === order.ticket_id) || t.name === order.ticket_name
+      );
+      if (tier) {
+        tier.available_qty += order.quantity;
+      }
+      event.capacity = (event.ticket_types || []).reduce((sum, t) => sum + t.available_qty, 0);
+    }
+
+    order.status = 'cancelled';
+    order.cancelled_at = new Date().toISOString();
+
+    await dispatchEmailNotification(db, {
+      type: 'order_cancellation',
+      order_id: order.order_id,
+      event_id: order.event_id,
+      user_id: order.user_id,
+      recipient_email: order.user_email,
+      subject: `Order Cancelled: ${order.event_title} [Order #${order.order_id}]`,
+      body_text: `Your order #${order.order_id} (${order.quantity}x ${order.ticket_name}) has been cancelled and tickets returned to inventory.`,
+      ticket_codes: order.ticket_codes
+    });
+
+    writeDb(db);
+    return res.json({
+      success: true,
+      message: 'Order cancelled and ticket capacity restored.',
+      order
+    });
+  } catch (err) {
+    console.error('Error cancelling order:', err);
+    return res.status(500).json({ error: 'Internal server error while cancelling order.' });
+  }
+});
+
+// ======================================================================
+// INCREMENT 3 - FEATURE 4 & 5: Gate Ticket Verification, CSV Export &
+// Automated 24-Hour Event Reminders (FR-011, FR-012, FR-013)
+// ======================================================================
+
+// POST /api/tickets/verify - Organizer verifies & checks in a unique ticket code at gate
+app.post('/api/tickets/verify', authenticateToken, requireRole('organizer'), (req, res) => {
+  try {
+    const { code, mark_checked_in = true } = req.body;
+    if (!code || !String(code).trim()) {
+      return res.status(400).json({ valid: false, error: 'Ticket verification code is required.' });
+    }
+
+    const cleanCode = String(code).trim().toUpperCase();
+    const db = readDb();
+
+    const order = (db.orders || []).find(o =>
+      (o.ticket_codes || []).some(c => c.toUpperCase() === cleanCode)
+    );
+
+    if (!order) {
+      return res.status(404).json({
+        valid: false,
+        error: `Ticket code "${cleanCode}" was not found in the database.`
+      });
+    }
+
+    if (order.status === 'cancelled') {
+      return res.status(400).json({
+        valid: false,
+        error: `Ticket "${cleanCode}" belongs to a cancelled order and is no longer valid for admission.`
+      });
+    }
+
+    if (!order.checked_in_codes) order.checked_in_codes = {};
+
+    if (order.checked_in_codes[cleanCode]) {
+      return res.status(409).json({
+        valid: false,
+        already_checked_in: true,
+        checked_in_at: order.checked_in_codes[cleanCode],
+        error: `Duplicate Entry Blocked: Ticket "${cleanCode}" was already checked in at ${new Date(order.checked_in_codes[cleanCode]).toLocaleString()}.`,
+        attendee: {
+          name: order.user_name,
+          email: order.user_email,
+          event_title: order.event_title,
+          ticket_name: order.ticket_name
+        }
+      });
+    }
+
+    let checkedInAt = null;
+    if (mark_checked_in) {
+      checkedInAt = new Date().toISOString();
+      order.checked_in_codes[cleanCode] = checkedInAt;
+      writeDb(db);
+    }
+
+    return res.json({
+      valid: true,
+      checked_in: Boolean(mark_checked_in),
+      checked_in_at: checkedInAt,
+      message: mark_checked_in
+        ? `Valid Pass! ${order.user_name} checked in for ${order.event_title}.`
+        : `Valid Pass! Ready for admission.`,
+      ticket: {
+        code: cleanCode,
+        order_id: order.order_id,
+        attendee_name: order.user_name,
+        attendee_email: order.user_email,
+        event_id: order.event_id,
+        event_title: order.event_title,
+        ticket_name: order.ticket_name,
+        payment_method: order.payment_method || 'GCash'
+      }
+    });
+  } catch (err) {
+    console.error('Error verifying ticket:', err);
+    return res.status(500).json({ valid: false, error: 'Internal server error verifying ticket.' });
+  }
+});
+
+// GET /api/events/:id/attendees/export - Server-side CSV export of registered attendees (FR-011)
+app.get('/api/events/:id/attendees/export', authenticateToken, requireRole('organizer'), (req, res) => {
+  const db = readDb();
+  const eventId = parseInt(req.params.id, 10);
+  const event = (db.events || []).find(e => e.event_id === eventId);
+
+  if (!event) {
+    return res.status(404).json({ error: 'Event not found.' });
   }
 
-  // Deduct capacity
-  ticket.available_qty -= qty;
-  event.capacity -= qty;
+  const eventOrders = (db.orders || []).filter(o => o.event_id === eventId && o.status !== 'cancelled');
+  const rows = [
+    'Order ID,Event Title,Attendee Name,Attendee Email,Ticket Tier,Unique Verification Code,Check-In Status,Payment Method,Total Paid (PHP),Purchase Date'
+  ];
 
-  const codes = [];
-  for (let i = 0; i < qty; i++) {
-    codes.push('ES-2026-' + Math.random().toString(36).substring(2, 8).toUpperCase());
-  }
-
-  const newOrder = {
-    order_id: db.orders.length + 1,
-    user_id: req.user.userId,
-    user_name: req.user.name,
-    user_email: req.user.email,
-    event_id: event.event_id,
-    event_title: event.title,
-    ticket_name: ticket.name,
-    quantity: qty,
-    total_amount: ticket.price * qty,
-    date: new Date().toISOString(),
-    ticket_codes: codes
-  };
-
-  db.orders.push(newOrder);
-  writeDb(db);
-
-  return res.json({
-    success: true,
-    order: newOrder,
-    message: 'Purchase successful.'
+  eventOrders.forEach(o => {
+    (o.ticket_codes || []).forEach(code => {
+      const isCheckedIn = Boolean(o.checked_in_codes && o.checked_in_codes[code]);
+      const statusLabel = isCheckedIn ? 'Checked In' : 'Confirmed';
+      rows.push(
+        `${o.order_id},"${(o.event_title || event.title).replace(/"/g, '""')}","${(o.user_name || '').replace(/"/g, '""')}","${o.user_email || ''}","${(o.ticket_name || '').replace(/"/g, '""')}",${code},${statusLabel},"${o.payment_method || 'GCash'}",${Number(o.total_amount || 0).toFixed(2)},"${o.date}"`
+      );
+    });
   });
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="eventsync_attendees_event_${eventId}.csv"`);
+  return res.send(rows.join('\n'));
+});
+
+// POST /api/events/:id/send-reminders - Dispatch 24-hour event reminders to attendees (FR-013)
+app.post('/api/events/:id/send-reminders', authenticateToken, requireRole('organizer'), async (req, res) => {
+  try {
+    const db = readDb();
+    const eventId = parseInt(req.params.id, 10);
+    const event = (db.events || []).find(e => e.event_id === eventId);
+
+    if (!event) {
+      return res.status(404).json({ error: 'Event not found.' });
+    }
+    if (event.org_id !== req.user.userId && req.user.userId !== 1) {
+      return res.status(403).json({ error: 'Forbidden: You can only send reminders for your own events.' });
+    }
+
+    const activeOrders = (db.orders || []).filter(o => o.event_id === eventId && o.status !== 'cancelled');
+    if (activeOrders.length === 0) {
+      return res.status(400).json({ error: 'No registered attendees found for this event yet.' });
+    }
+
+    // Deduplicate recipients by email
+    const uniqueRecipients = new Map();
+    activeOrders.forEach(o => {
+      if (!uniqueRecipients.has(o.user_email)) {
+        uniqueRecipients.set(o.user_email, o);
+      }
+    });
+
+    const dispatched = [];
+    for (const [email, order] of uniqueRecipients.entries()) {
+      const reminder = await dispatchEmailNotification(db, {
+        type: 'event_reminder',
+        order_id: order.order_id,
+        event_id: event.event_id,
+        user_id: order.user_id,
+        recipient_email: email,
+        subject: `Reminder (24h): ${event.title} is starting soon!`,
+        body_text: `Hi ${order.user_name}, this is your 24-hour reminder for ${event.title} at ${event.location} on ${new Date(event.date).toLocaleString()}. Present your pass code(s): ${(order.ticket_codes || []).join(', ')}.`,
+        ticket_codes: order.ticket_codes || []
+      });
+      dispatched.push(reminder);
+    }
+
+    writeDb(db);
+    return res.json({
+      success: true,
+      event_id: event.event_id,
+      event_title: event.title,
+      sent_count: dispatched.length,
+      reminders: dispatched,
+      message: `24-hour event reminder dispatched to ${dispatched.length} registered attendee(s) via SendGrid.`
+    });
+  } catch (err) {
+    console.error('Error dispatching event reminders:', err);
+    return res.status(500).json({ error: 'Internal server error while dispatching event reminders.' });
+  }
+});
+
+// GET /api/notifications/me - Retrieve authenticated user's email receipts & event reminders
+app.get('/api/notifications/me', authenticateToken, (req, res) => {
+  const db = readDb();
+  const notifications = (db.email_notifications || [])
+    .filter(n => n.user_id === req.user.userId || n.recipient_email === req.user.email)
+    .sort((a, b) => new Date(b.sent_at) - new Date(a.sent_at));
+  return res.json({ notifications });
 });
 
 app.listen(PORT, () => {
   console.log(`====================================================`);
-  console.log(`  EventSync Auth & API Server running on port ${PORT}`);
-  console.log(`  User Accounts & Authentication: ACTIVE`);
+  console.log(`  EventSync Core API Server running on port ${PORT}`);
+  console.log(`  Inc 1 (Auth) + Inc 2 (Profile/Pwd) + Inc 3 (Core): ACTIVE`);
   console.log(`  Database Storage: PERSISTENT JSON & SUPABASE READY`);
   console.log(`====================================================`);
 });

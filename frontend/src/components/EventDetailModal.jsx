@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { X, Calendar, MapPin, Ticket, ShieldCheck, AlertCircle, CheckCircle2, ChevronRight, User } from 'lucide-react';
+import { X, Calendar, MapPin, Ticket, ShieldCheck, AlertCircle, CreditCard, Wallet } from 'lucide-react';
 
 export default function EventDetailModal({
   event,
   onClose,
   onPurchase,
-  isProcessing
+  isProcessing,
+  serverError = ''
 }) {
   if (!event) return null;
 
@@ -13,11 +14,13 @@ export default function EventDetailModal({
     event.ticket_types && event.ticket_types.length > 0 ? event.ticket_types[0].ticket_id : null
   );
   const [quantity, setQuantity] = useState(1);
+  const [paymentMethod, setPaymentMethod] = useState('GCash');
   const [errorMessage, setErrorMessage] = useState('');
 
   const selectedTier = (event.ticket_types || []).find(t => t.ticket_id === selectedTicketId);
   const availableQty = selectedTier ? selectedTier.available_qty : 0;
   const totalPrice = selectedTier ? Number(selectedTier.price) * quantity : 0;
+  const displayError = errorMessage || serverError;
 
   const eventDate = new Date(event.date);
   const formattedDate = eventDate.toLocaleDateString('en-US', {
@@ -43,11 +46,11 @@ export default function EventDetailModal({
   const handleCheckoutSubmit = (e) => {
     e.preventDefault();
     if (!selectedTier) {
-      setErrorMessage('Please select a ticket tier');
+      setErrorMessage('Please select a ticket tier.');
       return;
     }
     if (quantity > availableQty) {
-      setErrorMessage(`Cannot exceed available quantity (${availableQty} left)`);
+      setErrorMessage(`Cannot exceed available quantity (${availableQty} left).`);
       return;
     }
 
@@ -56,14 +59,21 @@ export default function EventDetailModal({
       ticket_id: selectedTicketId,
       quantity,
       tier_name: selectedTier.name,
-      total_amount: totalPrice
+      total_amount: totalPrice,
+      payment_method: totalPrice === 0 ? 'Free Admission' : paymentMethod
     });
   };
+
+  const paymentOptions = [
+    { id: 'GCash', label: 'GCash e-Wallet', desc: 'Instant PH mobile checkout' },
+    { id: 'Maya', label: 'Maya Wallet', desc: 'Fast QR / Maya checkout' },
+    { id: 'Credit/Debit Card', label: 'Credit / Debit Card', desc: 'Visa / Mastercard' }
+  ];
 
   return (
     <div className="modal-overlay">
       <div className="modal-content bg-slate-900 border border-slate-700/80 rounded-3xl w-full max-w-2xl overflow-hidden shadow-2xl relative">
-        
+
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -73,14 +83,14 @@ export default function EventDetailModal({
         </button>
 
         {/* Modal Header Banner */}
-        <div className="relative h-56 sm:h-64 w-full">
+        <div className="relative h-52 sm:h-60 w-full">
           <img
             src={event.banner_url || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800'}
             alt={event.title}
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/40 to-transparent" />
-          
+
           <div className="absolute bottom-4 left-6 right-6">
             <span className="badge-category mb-2">
               {event.category || 'Community Event'}
@@ -92,8 +102,8 @@ export default function EventDetailModal({
         </div>
 
         {/* Event Body */}
-        <div className="p-6 sm:p-8 space-y-6">
-          
+        <div className="p-6 sm:p-8 space-y-5 max-h-[68vh] overflow-y-auto">
+
           {/* Logistics Bar */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-800/60 p-4 rounded-2xl border border-slate-700/60 text-xs">
             <div className="flex items-start gap-3">
@@ -127,7 +137,7 @@ export default function EventDetailModal({
           <div>
             <h4 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
               <Ticket className="w-4 h-4 text-indigo-400" />
-              Select Ticket Tier
+              Select Ticket Tier (FR-007)
             </h4>
 
             <div className="space-y-2.5">
@@ -162,7 +172,7 @@ export default function EventDetailModal({
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-bold text-white">{tier.name}</span>
-                          {tier.price == 0 && (
+                          {Number(tier.price) === 0 && (
                             <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold px-1.5 py-0.5 rounded">FREE</span>
                           )}
                         </div>
@@ -174,7 +184,7 @@ export default function EventDetailModal({
 
                     <div className="text-right">
                       <span className="text-base font-extrabold text-white">
-                        {tier.price == 0 ? '₱0.00' : `₱${Number(tier.price).toLocaleString()}`}
+                        {Number(tier.price) === 0 ? '₱0.00' : `₱${Number(tier.price).toLocaleString()}`}
                       </span>
                     </div>
                   </div>
@@ -183,12 +193,12 @@ export default function EventDetailModal({
             </div>
           </div>
 
-          {/* Quantity Selector & Checkout Total */}
+          {/* Quantity Selector */}
           {selectedTier && availableQty > 0 && (
             <div className="bg-slate-950/60 p-4 rounded-2xl border border-slate-800 flex items-center justify-between">
               <div>
                 <span className="text-xs text-slate-400 font-medium block">Quantity</span>
-                <span className="text-xs text-slate-500">(Max 10 per transaction)</span>
+                <span className="text-xs text-slate-500">(Max 10 per transaction • Real-time capacity lock)</span>
               </div>
 
               <div className="flex items-center gap-3">
@@ -215,18 +225,53 @@ export default function EventDetailModal({
             </div>
           )}
 
+          {/* Payment Method Selection (FR-007) */}
+          {selectedTier && availableQty > 0 && totalPrice > 0 && (
+            <div>
+              <h4 className="text-xs font-bold text-slate-300 uppercase tracking-wider mb-2.5 flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-emerald-400" />
+                Select Payment Method
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {paymentOptions.map(opt => {
+                  const active = paymentMethod === opt.id;
+                  return (
+                    <button
+                      type="button"
+                      key={opt.id}
+                      onClick={() => setPaymentMethod(opt.id)}
+                      className={`p-3 rounded-xl border text-left transition-all ${
+                        active
+                          ? 'bg-emerald-950/40 border-emerald-500 text-white shadow-md shadow-emerald-500/10'
+                          : 'bg-slate-800/40 border-slate-700/80 text-slate-300 hover:border-slate-600'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 font-bold text-xs">
+                        <Wallet className={`w-3.5 h-3.5 ${active ? 'text-emerald-400' : 'text-slate-400'}`} />
+                        <span>{opt.label}</span>
+                      </div>
+                      <span className="text-[10px] text-slate-400 block mt-0.5">{opt.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Error Message */}
-          {errorMessage && (
+          {displayError && (
             <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center gap-2 text-rose-300 text-xs font-semibold">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{errorMessage}</span>
+              <span>{displayError}</span>
             </div>
           )}
 
           {/* Modal Footer / Checkout Action */}
           <div className="pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
-              <span className="text-xs text-slate-400 block">Total Amount Due</span>
+              <span className="text-xs text-slate-400 block">
+                Total Due ({totalPrice === 0 ? 'Free Admission' : paymentMethod})
+              </span>
               <span className="text-2xl font-black text-indigo-400">
                 ₱{totalPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </span>
@@ -240,7 +285,7 @@ export default function EventDetailModal({
               {isProcessing ? (
                 <>
                   <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Processing & Reserving...</span>
+                  <span>Reserving & Issuing Pass...</span>
                 </>
               ) : (
                 <>

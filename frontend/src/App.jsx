@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import EventDiscovery from './components/EventDiscovery';
 import EventDetailModal from './components/EventDetailModal';
@@ -34,12 +34,13 @@ export default function App() {
     return 'events';
   });
 
-  // Data State
+  // Live Backend-Synced Data State (Increment 3)
   const [events, setEvents] = useState(INITIAL_EVENTS);
   const [orders, setOrders] = useState(INITIAL_ORDERS);
 
   // Modals
   const [selectedEvent, setSelectedEvent] = useState(null);
+  const [editingEvent, setEditingEvent] = useState(null);
   const [activeTicketOrder, setActiveTicketOrder] = useState(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showSupabaseModal, setShowSupabaseModal] = useState(false);
@@ -48,37 +49,86 @@ export default function App() {
 
   // Status & Notification
   const [isProcessingPurchase, setIsProcessingPurchase] = useState(false);
+  const [purchaseError, setPurchaseError] = useState('');
   const [isSupabaseConnected, setIsSupabaseConnected] = useState(false);
   const [notification, setNotification] = useState(null);
 
   const showToast = (message, type = 'success') => {
     setNotification({ message, type });
-    setTimeout(() => setNotification(null), 4000);
+    setTimeout(() => setNotification(null), 4500);
   };
 
-  // Validate session token on startup
+  // Fetch live events from Backend API (FR-006)
+  const refreshEvents = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/events`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setEvents(data);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not sync events from backend:', err.message);
+    }
+  }, []);
+
+  // Fetch live orders from Backend API based on user role (FR-007, FR-010, FR-011)
+  const refreshOrders = useCallback(async (activeUser, activeToken) => {
+    const u = activeUser || user;
+    const t = activeToken || token;
+    if (!u || !t) {
+      setOrders([]);
+      return;
+    }
+
+    try {
+      const endpoint = u.role === 'organizer' ? '/orders/organizer' : '/orders/me';
+      const res = await fetch(`${API_BASE_URL}${endpoint}`, {
+        headers: { Authorization: `Bearer ${t}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.orders)) {
+          setOrders(data.orders);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not sync orders from backend:', err.message);
+    }
+  }, [user, token]);
+
+  // Load events on startup
+  useEffect(() => {
+    refreshEvents();
+  }, [refreshEvents]);
+
+  // Validate session token & sync orders on startup or auth change
   useEffect(() => {
     if (token) {
       fetch(`${API_BASE_URL}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` }
       })
-      .then(res => {
-        if (!res.ok) throw new Error('Session expired');
-        return res.json();
-      })
-      .then(data => {
-        if (data.user) {
-          setUser(data.user);
-          localStorage.setItem('eventsync_user', JSON.stringify(data.user));
-        }
-      })
-      .catch(() => {
-        // Token invalid or backend offline, keep local user state or clean
-      });
+        .then(res => {
+          if (!res.ok) throw new Error('Session expired');
+          return res.json();
+        })
+        .then(data => {
+          if (data.user) {
+            setUser(data.user);
+            localStorage.setItem('eventsync_user', JSON.stringify(data.user));
+            refreshOrders(data.user, token);
+          }
+        })
+        .catch(() => {
+          // Keep existing state if backend briefly offline
+        });
+    } else {
+      setOrders([]);
     }
-  }, [token]);
+  }, [token, refreshOrders]);
 
-  // Check Supabase connection
+  // Check Supabase connection (optional cloud sync)
   useEffect(() => {
     const checkSupabase = async () => {
       const { isConfigured } = getSupabaseConfig();
@@ -104,12 +154,13 @@ export default function App() {
     checkSupabase();
   }, []);
 
-  // Auth Success Handler (Requirement 1 & 2)
+  // Auth Success Handler (Increment 1)
   const handleAuthSuccess = (authenticatedUser, jwtToken) => {
     setUser(authenticatedUser);
     setToken(jwtToken);
-    
-    // Requirement 3: Redirect users to their respective dashboards after successful authentication
+    refreshEvents();
+    refreshOrders(authenticatedUser, jwtToken);
+
     if (authenticatedUser.role === 'organizer') {
       setActiveTab('organizer-dashboard');
       showToast(`Welcome back, ${authenticatedUser.name}! Redirected to Organizer Dashboard.`);
@@ -119,161 +170,181 @@ export default function App() {
     }
   };
 
-  // Profile Update Handler (Increment 2 Requirement 1)
+  // Profile Update Handler (Increment 2)
   const handleProfileUpdated = (updatedUser) => {
     setUser(updatedUser);
     localStorage.setItem('eventsync_user', JSON.stringify(updatedUser));
     showToast(`Profile updated successfully for ${updatedUser.name}!`);
   };
 
-  // Logout Handler (Requirement 2: Proper session termination)
+  // Logout Handler (Increment 1)
   const handleLogout = async () => {
     try {
       await fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST' });
     } catch (e) {
-      // offline fallback
+      // ignore offline
     }
 
     localStorage.removeItem('eventsync_jwt_token');
     localStorage.removeItem('eventsync_user');
     setUser(null);
     setToken(null);
+    setOrders([]);
     setActiveTab('events');
     showToast('Session terminated. You have been successfully logged out.');
   };
 
-  // Event Creation Handler
-  const handleCreateEvent = async (eventData) => {
+  // Event Creation & Update Handler (Increment 3: FR-004 & FR-005)
+  const handleSaveEvent = async (eventData, eventId = null) => {
     if (!user || user.role !== 'organizer') {
-      showToast('Unauthorized: Only organizers can create events.', 'error');
-      return;
+      showToast('Unauthorized: Only organizers can create or edit events.', 'error');
+      return { ok: false, error: 'Unauthorized: Only organizers can manage events.' };
     }
 
     try {
-      // Send to backend with JWT token
-      const res = await fetch(`${API_BASE_URL}/events`, {
-        method: 'POST',
+      const url = eventId ? `${API_BASE_URL}/events/${eventId}` : `${API_BASE_URL}/events`;
+      const method = eventId ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method,
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`
         },
         body: JSON.stringify(eventData)
       });
 
-      if (res.ok) {
-        const saved = await res.json();
-        setEvents([saved, ...events]);
-        showToast('Event published successfully to backend database!');
-        setShowCreateModal(false);
-        setActiveTab('events');
-        return;
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: data.error || 'Failed to save event.' };
       }
-    } catch (e) {
-      console.warn('Backend unavailable, saving locally:', e);
-    }
 
-    // Local fallback
-    const newId = events.length + 1;
-    const newEvent = {
-      event_id: newId,
-      org_id: user ? user.user_id : 1,
-      ...eventData,
-      status: 'published',
-      ticket_types: eventData.ticket_tiers.map((t, i) => ({
-        ticket_id: newId * 10 + i,
-        ...t,
-        available_qty: t.quantity,
-        initial_qty: t.quantity
-      }))
-    };
-    setEvents([newEvent, ...events]);
-    showToast('Event published to public feed!');
-    setShowCreateModal(false);
-    setActiveTab('events');
+      await refreshEvents();
+      await refreshOrders(user, token);
+      showToast(eventId ? 'Event updated successfully!' : 'Event published successfully to live feed!');
+      setShowCreateModal(false);
+      setEditingEvent(null);
+      if (!eventId) setActiveTab('events');
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: 'Unable to reach backend server. Ensure backend is running on port 8080.' };
+    }
   };
 
-  // Purchase Handler
-  const handlePurchase = async ({ event_id, ticket_id, quantity, tier_name, total_amount }) => {
-    if (!user) {
+  // Event Delete / Safe Cancel Handler (Increment 3: FR-004)
+  const handleDeleteEvent = async (eventId) => {
+    if (!user || user.role !== 'organizer') return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/events/${eventId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Failed to delete/cancel event.', 'error');
+        return;
+      }
+      await refreshEvents();
+      await refreshOrders(user, token);
+      showToast(data.message || 'Event updated.');
+    } catch (e) {
+      showToast('Network error while deleting event.', 'error');
+    }
+  };
+
+  // Ticket Purchase Handler (Increment 3: FR-007, FR-008, FR-009, FR-012)
+  const handlePurchase = async ({ event_id, ticket_id, quantity, payment_method }) => {
+    if (!user || !token) {
       setShowAuthModal(true);
       showToast('Please sign in or register an account before booking tickets.', 'error');
       return;
     }
 
     setIsProcessingPurchase(true);
+    setPurchaseError('');
 
     try {
       const res = await fetch(`${API_BASE_URL}/tickets/purchase`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ event_id, ticket_id, quantity })
+        body: JSON.stringify({ event_id, ticket_id, quantity, payment_method })
       });
 
-      if (res.ok) {
-        const result = await res.json();
-        const newOrder = result.order;
-        setOrders([newOrder, ...orders]);
-        
-        // Update local available quantity
-        setEvents(events.map(ev => {
-          if (ev.event_id === event_id) {
-            return {
-              ...ev,
-              capacity: Math.max(0, ev.capacity - quantity),
-              ticket_types: (ev.ticket_types || []).map(t => 
-                t.ticket_id === ticket_id ? { ...t, available_qty: Math.max(0, t.available_qty - quantity) } : t
-              )
-            };
-          }
-          return ev;
-        }));
-
-        setSelectedEvent(null);
-        setActiveTicketOrder(newOrder);
-        showToast('Purchase verified and ticket issued!');
+      const result = await res.json();
+      if (!res.ok) {
+        const errMsg = result.error || 'Ticket purchase could not be completed.';
+        setPurchaseError(errMsg);
+        showToast(errMsg, 'error');
+        await refreshEvents();
         return;
       }
+
+      const newOrder = result.order;
+      await refreshEvents();
+      await refreshOrders(user, token);
+
+      setSelectedEvent(null);
+      setActiveTicketOrder(newOrder);
+      showToast('Purchase confirmed! Digital ticket & SendGrid receipt issued.');
     } catch (e) {
-      console.warn('Backend purchase error, falling back locally:', e);
+      const errMsg = 'Unable to connect to EventSync ticketing server. Please try again.';
+      setPurchaseError(errMsg);
+      showToast(errMsg, 'error');
     } finally {
       setIsProcessingPurchase(false);
     }
-
-    // Local fallback purchase simulation
-    setTimeout(() => {
-      const codes = [];
-      for (let i = 0; i < quantity; i++) {
-        codes.push('ES-2026-' + Math.random().toString(36).substring(2, 8).toUpperCase());
-      }
-
-      const newOrder = {
-        order_id: orders.length + 1,
-        user_id: user.user_id,
-        user_name: user.name,
-        user_email: user.email,
-        event_id,
-        event_title: selectedEvent ? selectedEvent.title : 'Event',
-        ticket_name: tier_name,
-        quantity,
-        total_amount,
-        date: new Date().toISOString(),
-        ticket_codes: codes
-      };
-
-      setOrders([newOrder, ...orders]);
-      setSelectedEvent(null);
-      setActiveTicketOrder(newOrder);
-      setIsProcessingPurchase(false);
-      showToast('Purchase verified and digital ticket issued!');
-    }, 500);
   };
+
+  // Order Cancellation Handler (Atomically Restores Ticket Capacity)
+  const handleCancelOrder = async (orderId) => {
+    if (!user || !token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/orders/${orderId}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Could not cancel order.', 'error');
+        return;
+      }
+      await refreshEvents();
+      await refreshOrders(user, token);
+      setActiveTicketOrder(data.order);
+      showToast('Order cancelled and ticket inventory restored!');
+    } catch (e) {
+      showToast('Network error while cancelling order.', 'error');
+    }
+  };
+
+  // Send 24-Hour Event Reminders (FR-013)
+  const handleSendReminders = async (eventId) => {
+    if (!user || user.role !== 'organizer') return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/events/${eventId}/send-reminders`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || 'Could not dispatch reminders.', 'error');
+        return;
+      }
+      showToast(data.message);
+    } catch (e) {
+      showToast('Network error sending reminders.', 'error');
+    }
+  };
+
+  // Published events for public discovery feed (FR-006)
+  const publishedEvents = events.filter(e => e.status === 'published');
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      
+
       {/* Toast Notification */}
       {notification && (
         <div className="fixed bottom-6 right-6 z-50 animate-bounce">
@@ -294,7 +365,10 @@ export default function App() {
         setActiveTab={setActiveTab}
         onOpenAuthModal={() => setShowAuthModal(true)}
         onLogout={handleLogout}
-        onOpenCreateEvent={() => setShowCreateModal(true)}
+        onOpenCreateEvent={() => {
+          setEditingEvent(null);
+          setShowCreateModal(true);
+        }}
         onOpenSupabaseModal={() => setShowSupabaseModal(true)}
         isSupabaseConnected={isSupabaseConnected}
         onOpenProfileModal={() => setShowProfileModal(true)}
@@ -302,18 +376,24 @@ export default function App() {
 
       {/* Main Content Body */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-        
-        {/* Explore Events Tab */}
+
+        {/* Explore Events Tab (FR-006) */}
         {activeTab === 'events' && (
           <EventDiscovery
-            events={events}
-            onSelectEvent={ev => setSelectedEvent(ev)}
-            onOpenCreateEvent={() => setShowCreateModal(true)}
+            events={publishedEvents}
+            onSelectEvent={ev => {
+              setPurchaseError('');
+              setSelectedEvent(ev);
+            }}
+            onOpenCreateEvent={() => {
+              setEditingEvent(null);
+              setShowCreateModal(true);
+            }}
             currentRole={user ? user.role : 'attendee'}
           />
         )}
 
-        {/* Requirement 3: Role-Based User Dashboard - Attendee */}
+        {/* Role-Based User Dashboard - Attendee */}
         {activeTab === 'attendee-dashboard' && (
           <AttendeeDashboard
             user={user}
@@ -332,13 +412,28 @@ export default function App() {
           />
         )}
 
-        {/* Requirement 3: Role-Based User Dashboard - Organizer */}
+        {/* Role-Based User Dashboard - Organizer (FR-010, FR-011, FR-013) */}
         {activeTab === 'organizer-dashboard' && (
           <OrganizerDashboard
             user={user}
+            token={token}
+            apiBaseUrl={API_BASE_URL}
             events={events}
             orders={orders}
-            onOpenCreateEvent={() => setShowCreateModal(true)}
+            onOpenCreateEvent={() => {
+              setEditingEvent(null);
+              setShowCreateModal(true);
+            }}
+            onEditEvent={(ev) => {
+              setEditingEvent(ev);
+              setShowCreateModal(true);
+            }}
+            onDeleteEvent={handleDeleteEvent}
+            onSendReminders={handleSendReminders}
+            onRefreshData={() => {
+              refreshEvents();
+              refreshOrders(user, token);
+            }}
             onOpenProfile={() => setShowProfileModal(true)}
           />
         )}
@@ -352,11 +447,11 @@ export default function App() {
             <strong>EventSync</strong> — Localized Event Management & Ticketing Platform
           </div>
           <div>
-            Cebu Institute of Technology - University • IT342 Increment 2 (User Profile & Password Management)
+            Cebu Institute of Technology - University • IT342 Increment 3 (Core System Features)
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span>Profile Management • 15-Min Expiring Reset Token • BCrypt Security</span>
+            <span>Event CRUD • Real-Time Ticketing • Gate Check-In • SendGrid Receipts</span>
           </div>
         </div>
       </footer>
@@ -385,9 +480,13 @@ export default function App() {
       {selectedEvent && (
         <EventDetailModal
           event={selectedEvent}
-          onClose={() => setSelectedEvent(null)}
+          onClose={() => {
+            setSelectedEvent(null);
+            setPurchaseError('');
+          }}
           onPurchase={handlePurchase}
           isProcessing={isProcessingPurchase}
+          serverError={purchaseError}
         />
       )}
 
@@ -395,26 +494,28 @@ export default function App() {
         <DigitalTicketModal
           order={activeTicketOrder}
           onClose={() => setActiveTicketOrder(null)}
+          onCancelOrder={user && activeTicketOrder.user_id === user.user_id ? handleCancelOrder : null}
         />
       )}
 
       {showCreateModal && (
         <CreateEventModal
-          onClose={() => setShowCreateModal(false)}
-          onCreateEvent={handleCreateEvent}
+          initialEvent={editingEvent}
+          onClose={() => {
+            setShowCreateModal(false);
+            setEditingEvent(null);
+          }}
+          onSaveEvent={handleSaveEvent}
         />
       )}
 
       {showSupabaseModal && (
         <SupabaseSettingsModal
           onClose={() => setShowSupabaseModal(false)}
-          onConfigSaved={(connected) => {
-            setIsSupabaseConnected(connected);
-            if (connected) {
-              showToast('Live Supabase PostgreSQL connection confirmed!');
-            }
+          onConnected={() => {
+            setIsSupabaseConnected(true);
+            showToast('Connected to Supabase PostgreSQL!');
           }}
-          isConnected={isSupabaseConnected}
         />
       )}
 

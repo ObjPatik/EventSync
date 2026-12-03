@@ -3,14 +3,26 @@
 **Institution:** Cebu Institute of Technology – University (CIT-U)  
 **Author:** Mark Evon S. Verano | Section GO1  
 **GitHub Repository:** [https://github.com/ObjPatik/EventSync](https://github.com/ObjPatik/EventSync)  
-**Assignment:** Project Development Increment 2 – User Profile Management, Reset Password, and Change Password  
-**Deadline:** November 25, 2026, at 11:59 PM  
+**Assignment:** Project Development Increment 3 – Core System Features Implementation  
 **Submission Form:** [https://forms.gle/dx1Anig7M1A4qcUt5](https://forms.gle/dx1Anig7M1A4qcUt5)  
-**Official Completion Report:** [`docs/Increment-2-Completion-Report.pdf`](./docs/Increment-2-Completion-Report.pdf)  
+**Official Completion Report:** [`docs/Increment-3-Completion-Report.pdf`](./docs/Increment-3-Completion-Report.pdf) | [`docs/EventSync-Verano-MarkEvon-GO1-PD3.pdf`](./docs/EventSync-Verano-MarkEvon-GO1-PD3.pdf)  
 
 ---
 
-## 📌 Project Increment 2 Implementation Overview
+## 🚀 Project Increment 3: Core System Features Implementation
+
+Building on **Increment 1** (Role-Based Auth & Dashboards) and **Increment 2** (User Profile Management, Reset Password & Change Password), **Increment 3** delivers the complete end-to-end core system features aligned with the approved EventSync SRS (`FR-004` through `FR-013`):
+
+- **Event Page Creation, Editing & Safe Cancellation (`FR-004`, `FR-005`)**: Full organizer event CRUD (`POST/PUT/DELETE /api/events`) with dynamic multi-tier pricing & capacity validation, ownership guards (`403 Forbidden`), and safe cancellation when active orders exist.
+- **Live Public Event Discovery Feed (`FR-006`)**: Real-time backend-synced event catalog (`GET /api/events`) with keyword search, category filtering, and live remaining seat counts.
+- **Real-Time Ticket Purchasing, Concurrency Lock & Digital Passes (`FR-007`, `FR-008`, `FR-009`)**: Payment method selection (`GCash`, `Maya`, `Credit/Debit Card`, or `Free Admission`), atomic per-ticket overselling lock (`409 Conflict` when sold out), cryptographically unique `ES-2026-XXXXXX` codes, and attendee order cancellation with instant inventory restoration.
+- **Organizer Real-Time Sales Dashboard, Gate Check-In & CSV Export (`FR-010`, `FR-011`)**: Live revenue/occupancy KPIs, on-site Gate Ticket Verification Scanner (`POST /api/tickets/verify`) that blocks duplicate scans (`409 Conflict`), and server-side RFC-4180 attendee CSV export (`GET /api/events/:id/attendees/export`).
+- **Automated SendGrid Receipts & 24-Hour Event Reminders (`FR-012`, `FR-013`)**: Immediate transactional ticket receipts and organizer-triggered 24-hour event reminders (`POST /api/events/:id/send-reminders`) persisted in `email_notifications`.
+- **Automated Integration Tests**: **36 / 36 passing** (`19/19` Increment 2 regression tests + `17/17` Increment 3 core feature tests).
+
+---
+
+## 📌 Previous Increment Overview (Increment 2 — Preserved)
 
 This repository extends the **User Accounts and Authentication** module developed in Increment 1 by implementing **User Profile Management**, **Reset Password (Forgot Password)**, and **Change Password** functionalities. All features are fully functional and integrated across the frontend, backend, and database while preserving 100% of Increment 1 features.
 

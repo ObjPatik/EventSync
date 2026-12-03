@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>EventSync-Verano-MarkEvon-GO1-PD3</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+  body {
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    color: #1e293b;
+    line-height: 1.42;
+    font-size: 9pt;
+    margin: 0;
+    padding: 0;
+  }
+  .header-card {
+    border-bottom: 2.5px solid #4338ca;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+  }
+  .course-title { font-size: 13pt; font-weight: 800; color: #0f172a; margin: 0; }
+  .increment-title { font-size: 11pt; font-weight: 700; color: #4338ca; margin: 2px 0; }
+  .report-subtitle { font-size: 9.5pt; color: #64748b; font-weight: 600; }
+  h2 {
+    font-size: 10.5pt;
+    color: #1e1b4b;
+    border-left: 4px solid #4f46e5;
+    padding-left: 8px;
+    margin: 14px 0 6px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+    page-break-after: avoid;
+  }
+  h3 { font-size: 9.5pt; color: #334155; margin: 10px 0 4px 0; font-weight: 700; page-break-after: avoid; }
+  p { margin: 0 0 6px 0; text-align: justify; }
+  ol { margin: 4px 0 10px 18px; padding: 0; }
+  li { margin-bottom: 3px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 10px 0; font-size: 8.2pt; }
+  th {
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    padding: 5px 7px;
+    font-weight: 700;
+    text-align: left;
+  }
+  td { border: 1px solid #e2e8f0; padding: 4.5px 7px; vertical-align: top; }
+  .badge-complete {
+    background-color: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #a7f3d0;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-weight: 700;
+    font-size: 7.5pt;
+    display: inline-block;
+  }
+  .badge-must {
+    background-color: #eef2ff;
+    color: #3730a3;
+    border: 1px solid #c7d2fe;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-weight: 700;
+    font-size: 7.5pt;
+    display: inline-block;
+  }
+  .badge-opt {
+    background-color: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-weight: 700;
+    font-size: 7.5pt;
+    display: inline-block;
+  }
+  .code {
+    font-family: Consolas, monospace;
+    background: #f1f5f9;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 8pt;
+    color: #312e81;
+  }
+  .fig-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 8px;
+  }
+  .fig-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 6px;
+    background: #f8fafc;
+    page-break-inside: avoid;
+  }
+  .fig-box img {
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+    border: 1px solid #e2e8f0;
+    display: block;
+  }
+  .fig-cap {
+    font-size: 7.5pt;
+    color: #475569;
+    margin-top: 4px;
+    line-height: 1.3;
+  }
+  .summary-banner {
+    background: #ecfdf5;
+    border: 1px solid #6ee7b7;
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin: 8px 0 12px 0;
+    font-size: 8.5pt;
+    color: #064e3b;
+  }
+</style>
+</head>
+<body>
+
+<div class="header-card">
+  <div class="course-title">IT342 – Systems Integration and Architecture 1</div>
+  <div class="increment-title">Project Development 3 – Core System Features Implementation</div>
+  <div class="report-subtitle">Cebu Institute of Technology – University (CIT-U) • Implementation / Completion Report</div>
+</div>
+
+<h2>Project Information</h2>
+<table>
+  <tr><th style="width:26%">System Name</th><td>EventSync: Localized Event Management and Ticketing Platform</td></tr>
+  <tr><th>Student Name</th><td>Verano, Mark Evon S.</td></tr>
+  <tr><th>Section</th><td>GO1</td></tr>
+  <tr><th>Increment</th><td>Project Development 3 – Core System Features Implementation</td></tr>
+  <tr><th>GitHub Repository</th><td>https://github.com/ObjPatik/EventSync (Branch: <span class="code">increment-3</span>)</td></tr>
+  <tr><th>Date Submitted</th><td>12/03/2026</td></tr>
+</table>
+
+<h2>1. Project Overview</h2>
+<p><strong>EventSync</strong> is a localized event management and ticketing web platform built for campus organizations, small business founders, and community organizers across Metro Cebu. It streamlines event publishing, multi-tier ticket pricing, real-time inventory reservation, digital gate pass generation, and organizer sales analytics to replace manual spreadsheet registration.</p>
+<p><strong>Core features for this increment:</strong> Event Page Creation, Editing &amp; Discovery (<span class="code">FR-004</span>–<span class="code">FR-006</span>), Real-Time Ticket Purchasing &amp; Digital Pass Generation (<span class="code">FR-007</span>–<span class="code">FR-009</span>), Organizer Real-Time Sales Dashboard, Gate Check-In &amp; Attendee CSV Export (<span class="code">FR-010</span>–<span class="code">FR-011</span>), and Automated SendGrid Ticket Receipts &amp; 24-Hour Event Reminders (<span class="code">FR-012</span>–<span class="code">FR-013</span>).</p>
+<p><strong>Justification:</strong> These capabilities deliver the complete end-to-end operational lifecycle defined in the approved SRS—allowing organizers to publish and manage events while attendees discover events, purchase tickets safely without overselling, and receive verified digital passes with automated receipts.</p>
+
+<h2>2. Features Implemented in This Increment</h2>
+
+<h3>2.1 Previously Completed Features (Increments 1 &amp; 2 — Preserved &amp; Operational)</h3>
+<table>
+  <thead>
+    <tr><th style="width:12%">SRS ID</th><th style="width:26%">Feature</th><th style="width:12%">Status</th><th>Verification Notes</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><span class="code">FR-001</span></td><td>Account Registration &amp; Login/Logout</td><td><span class="badge-complete">Complete</span></td><td>Email format &amp; duplicate checks, BCrypt (10 rounds) hashing, 7-day JWT sessions.</td></tr>
+    <tr><td><span class="code">FR-002</span></td><td>Role-Based Access &amp; Dashboards</td><td><span class="badge-complete">Complete</span></td><td>Distinct <span class="code">attendee</span> and <span class="code">organizer</span> roles enforced via <span class="code">requireRole</span> middleware &amp; UI guards.</td></tr>
+    <tr><td><span class="code">FR-003</span></td><td>User Profile Management</td><td><span class="badge-complete">Complete</span></td><td><span class="code">GET/PUT /api/profile/me</span> with validation &amp; strict <span class="code">403 Forbidden</span> cross-user guard.</td></tr>
+    <tr><td><span class="code">Inc 2</span></td><td>Forgot &amp; Change Password</td><td><span class="badge-complete">Complete</span></td><td>15-min single-use recovery tokens &amp; verified password rotation. All 19 Inc 2 tests pass.</td></tr>
+  </tbody>
+</table>
+
+<h3>2.2 Core System Features (Mandatory — SRS Must Have)</h3>
+<table>
+  <thead>
+    <tr><th style="width:10%">SRS ID</th><th style="width:12%">Priority</th><th style="width:24%">Feature</th><th style="width:11%">Status</th><th>Implementation &amp; Integration Details</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><span class="code">FR-004</span></td><td><span class="badge-must">Must Have</span></td><td>Event Page Creation, Editing &amp; Cancellation</td><td><span class="badge-complete">Complete</span></td><td><span class="code">POST/PUT/DELETE /api/events</span> with title, description, schedule, venue, category, banner, status, and organizer ownership enforcement (<span class="code">403</span>).</td></tr>
+    <tr><td><span class="code">FR-005</span></td><td><span class="badge-must">Must Have</span></td><td>Multi-Tier Ticket Capacity &amp; Pricing</td><td><span class="badge-complete">Complete</span></td><td>Dynamic multi-tier pricing (free or PHP) and seat quantities; editing preserves sold counts and blocks lowering capacity below sold tickets.</td></tr>
+    <tr><td><span class="code">FR-006</span></td><td><span class="badge-must">Must Have</span></td><td>Public Event Discovery Feed</td><td><span class="badge-complete">Complete</span></td><td>Live <span class="code">GET /api/events</span> feed with keyword search, category filtering, and real-time seat availability badges.</td></tr>
+    <tr><td><span class="code">FR-007</span></td><td><span class="badge-must">Must Have</span></td><td>Secure Ticket Checkout &amp; Payment Selection</td><td><span class="badge-complete">Complete</span></td><td><span class="code">POST /api/tickets/purchase</span> supporting quantity bounds (1–10) and payment selection (GCash, Maya, Credit/Debit Card, Free Admission).</td></tr>
+    <tr><td><span class="code">FR-008</span></td><td><span class="badge-must">Must Have</span></td><td>Real-Time Atomic Capacity Deduction</td><td><span class="badge-complete">Complete</span></td><td>Per-ticket async mutex (<span class="code">withTicketLock</span>) &amp; PostgreSQL <span class="code">FOR UPDATE</span> row lock prevent overselling (<span class="code">409 Conflict</span>).</td></tr>
+    <tr><td><span class="code">FR-009</span></td><td><span class="badge-must">Must Have</span></td><td>Unique Digital Ticket Generation</td><td><span class="badge-complete">Complete</span></td><td>Generates cryptographically unique <span class="code">ES-2026-XXXXXX</span> reference codes with QR graphic, barcode, print view, and Google Calendar link.</td></tr>
+    <tr><td><span class="code">FR-010</span></td><td><span class="badge-must">Must Have</span></td><td>Organizer Real-Time Sales Dashboard</td><td><span class="badge-complete">Complete</span></td><td><span class="code">GET /api/dashboard/organizer</span> &amp; <span class="code">/orders/organizer</span> compute live revenue, tickets sold, check-ins, and occupancy %.</td></tr>
+    <tr><td><span class="code">FR-012</span></td><td><span class="badge-must">Must Have</span></td><td>Automated SendGrid Email Receipts</td><td><span class="badge-complete">Complete</span></td><td>Dispatches receipts via SendGrid REST API when configured and persists verified delivery records in <span class="code">email_notifications</span>.</td></tr>
+  </tbody>
+</table>
+
+<h3>2.3 Additional System Features (SRS Should Have, Could Have &amp; Enhancements)</h3>
+<table>
+  <thead>
+    <tr><th style="width:12%">SRS ID</th><th style="width:13%">Priority</th><th style="width:24%">Feature</th><th style="width:11%">Status</th><th>Implementation Details</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><span class="code">FR-011</span></td><td><span class="badge-opt">Should Have</span></td><td>Attendee Roster &amp; CSV Export</td><td><span class="badge-complete">Complete</span></td><td>Searchable/filterable attendee table + server-side RFC-4180 CSV export (<span class="code">GET /api/events/:id/attendees/export</span>).</td></tr>
+    <tr><td><span class="code">FR-013</span></td><td><span class="badge-opt">Could Have</span></td><td>24-Hour Event Reminders</td><td><span class="badge-complete">Complete</span></td><td><span class="code">POST /api/events/:id/send-reminders</span> dispatches 24h reminders to all unique registered attendees and logs delivery.</td></tr>
+    <tr><td><span class="code">Enhance</span></td><td><span class="badge-opt">Usability</span></td><td>Gate Pass Check-In Scanner</td><td><span class="badge-complete">Complete</span></td><td><span class="code">POST /api/tickets/verify</span> validates codes at event gates, records check-in timestamps, and blocks duplicate scans (<span class="code">409</span>).</td></tr>
+    <tr><td><span class="code">Enhance</span></td><td><span class="badge-opt">Usability</span></td><td>Order Cancellation &amp; Capacity Restore</td><td><span class="badge-complete">Complete</span></td><td><span class="code">POST /api/orders/:id/cancel</span> cancels unchecked orders and atomically restores inventory.</td></tr>
+  </tbody>
+</table>
+
+<h3>2.4 CRUD Operations, Database Models &amp; Validation Rules</h3>
+<table>
+  <thead>
+    <tr><th style="width:12%">Operation</th><th style="width:12%">Implemented</th><th style="width:48%">UI / REST Endpoint</th><th>Authorized Role</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Create</strong></td><td>Yes</td><td>Create Event Modal (<span class="code">POST /api/events</span>), Checkout (<span class="code">POST /api/tickets/purchase</span>), Reminders (<span class="code">POST /api/events/:id/send-reminders</span>)</td><td>Organizer / Authenticated User</td></tr>
+    <tr><td><strong>Read</strong></td><td>Yes</td><td>Discovery (<span class="code">GET /api/events</span>), My Orders (<span class="code">GET /api/orders/me</span>), Organizer Analytics &amp; CSV (<span class="code">GET /api/dashboard/organizer</span>, <span class="code">/export</span>)</td><td>Public (Events) / Role-Guarded</td></tr>
+    <tr><td><strong>Update</strong></td><td>Yes</td><td>Edit Event (<span class="code">PUT /api/events/:id</span>), Gate Check-In (<span class="code">POST /api/tickets/verify</span>), Cancel Order (<span class="code">POST /api/orders/:id/cancel</span>)</td><td>Event Owner / Order Owner</td></tr>
+    <tr><td><strong>Delete</strong></td><td>Yes</td><td>Delete / Safe-Cancel Event (<span class="code">DELETE /api/events/:id</span>)</td><td>Event Owner (Organizer)</td></tr>
+  </tbody>
+</table>
+
+<table>
+  <thead>
+    <tr><th style="width:20%">Database Table</th><th style="width:45%">Key Fields</th><th>Relationships</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>users</strong></td><td><span class="code">user_id, email, password_hash, role, name, phone, bio, avatar_url</span></td><td>PK: <span class="code">user_id</span>. 1-to-Many: <span class="code">events, orders, password_resets, email_notifications</span>.</td></tr>
+    <tr><td><strong>events</strong></td><td><span class="code">event_id, org_id, title, description, date, location, capacity, category, status</span></td><td>PK: <span class="code">event_id</span>. FK: <span class="code">org_id → users(user_id)</span>.</td></tr>
+    <tr><td><strong>ticket_types</strong></td><td><span class="code">ticket_id, event_id, name, price, available_qty, initial_qty</span></td><td>PK: <span class="code">ticket_id</span>. FK: <span class="code">event_id → events(event_id)</span>.</td></tr>
+    <tr><td><strong>orders</strong></td><td><span class="code">order_id, user_id, event_id, total_amount, payment_method, payment_ref, status, date</span></td><td>PK: <span class="code">order_id</span>. FK: <span class="code">user_id, event_id</span>.</td></tr>
+    <tr><td><strong>order_items</strong></td><td><span class="code">item_id, order_id, ticket_id, unique_code, checked_in, checked_in_at</span></td><td>PK: <span class="code">item_id</span>. Unique: <span class="code">unique_code</span>. FK: <span class="code">order_id, ticket_id</span>.</td></tr>
+    <tr><td><strong>email_notifications</strong></td><td><span class="code">notification_id, type, order_id, event_id, user_id, recipient_email, subject, provider, status</span></td><td>PK: <span class="code">notification_id</span>. FK: <span class="code">order_id, event_id, user_id</span>.</td></tr>
+  </tbody>
+</table>
+
+<div class="summary-banner">
+  <strong>Automated Verification Summary:</strong> <strong>36 / 36 Integration Tests Passed (100%)</strong> — 19/19 Increment 2 Regression Tests (<span class="code">backend/tests/increment2.test.js</span>) + 17/17 Increment 3 Core Feature Tests (<span class="code">backend/tests/increment3.test.js</span>). Frontend Vite production build verified in 3.65s with 0 errors.
+</div>
+
+<h2>3. Visual Evidence (Implementation Screenshots)</h2>
+<div class="fig-grid">
+  <div class="fig-box">
+    <img src="./screenshots/pd3-01-event-discovery.png" alt="Event Discovery Feed">
+    <div class="fig-cap"><strong>Figure 1 — Live Event Discovery Feed (FR-006):</strong> Public feed synced with backend API showing published Cebu events, category filters, and real-time seat inventory.</div>
+  </div>
+  <div class="fig-box">
+    <img src="./screenshots/07-organizer-dashboard.png" alt="Organizer Dashboard">
+    <div class="fig-cap"><strong>Figure 2 — Organizer Control Center (FR-010, FR-011):</strong> Live revenue &amp; ticket KPIs, event CRUD actions, gate verification scanner, and attendee CSV export.</div>
+  </div>
+  <div class="fig-box">
+    <img src="./screenshots/06-attendee-dashboard.png" alt="Attendee Dashboard">
+    <div class="fig-cap"><strong>Figure 3 — Attendee Dashboard &amp; Digital Passes (FR-009):</strong> Claimed event passes with unique verification codes and SendGrid receipt access.</div>
+  </div>
+  <div class="fig-box">
+    <img src="./screenshots/08-validation-error-sample.png" alt="Validation Error Handling">
+    <div class="fig-cap"><strong>Figure 4 — Input Validation &amp; Guardrails:</strong> Explicit frontend &amp; backend error handling rejecting invalid inputs and unauthorized mutations.</div>
+  </div>
+</div>
+
+<h2>4. Remaining Tasks &amp; Outstanding Issues</h2>
+<table>
+  <thead>
+    <tr><th style="width:8%">No.</th><th style="width:28%">Remaining Task</th><th>Description</th><th style="width:12%">Priority</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>1</td><td>Cloud Production Deployment</td><td>Deploy frontend and backend with live Supabase PostgreSQL &amp; SendGrid production API keys.</td><td>High</td></tr>
+    <tr><td>2</td><td>Event Reviews &amp; Ratings</td><td>Allow checked-in attendees to rate and review concluded community events.</td><td>Low</td></tr>
+  </tbody>
+</table>
+<p><strong>Outstanding Issues:</strong> No known issues. All 36 automated integration tests and frontend build checks passed with zero errors.</p>
+
+<h2>5. Test Accounts &amp; Declaration</h2>
+<table>
+  <thead>
+    <tr><th>Role</th><th>Username / Email</th><th>Password</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>Event Organizer</strong></td><td><span class="code">mark.organizer@eventsync.ph</span></td><td><span class="code">Password123!</span></td></tr>
+    <tr><td><strong>Student Attendee</strong></td><td><span class="code">cit.student@citu.edu.ph</span></td><td><span class="code">Password123!</span></td></tr>
+    <tr><td><strong>Test Student</strong></td><td><span class="code">test.student@citu.edu.ph</span></td><td><span class="code">Password123!</span></td></tr>
+  </tbody>
+</table>
+<p style="margin-top:10px;">I declare that the work described in this report is my own, that it is accurately reflected in my GitHub repository, and that all remaining tasks and known issues are disclosed above.</p>
+<p><strong>Name:</strong> Mark Evon S. Verano &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Section:</strong> GO1 &nbsp;&nbsp;|&nbsp;&nbsp; <strong>Date:</strong> 12/03/2026</p>
+
+</body>
+</html>

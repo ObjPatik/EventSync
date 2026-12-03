@@ -1,18 +1,16 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, QrCode, Download, Mail, ExternalLink, Printer, Calendar, MapPin, Tag, Copy, Check, Share2 } from 'lucide-react';
+import { X, CheckCircle2, QrCode, Mail, Printer, Calendar, Copy, Check, XCircle, Ban } from 'lucide-react';
 
-export default function DigitalTicketModal({ order, onClose }) {
+export default function DigitalTicketModal({ order, onClose, onCancelOrder = null }) {
   if (!order) return null;
 
   const [activeTab, setActiveTab] = useState('ticket'); // 'ticket' or 'email-preview'
   const [copiedCode, setCopiedCode] = useState(null);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
-  const formattedDate = new Date(order.date).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric'
-  });
+  const isCancelled = order.status === 'cancelled';
+  const checkedInMap = order.checked_in_codes || {};
+  const hasAnyCheckedIn = Object.keys(checkedInMap).length > 0;
 
   const handlePrint = () => {
     window.print();
@@ -24,13 +22,12 @@ export default function DigitalTicketModal({ order, onClose }) {
     setTimeout(() => setCopiedCode(null), 2000);
   };
 
-  // Google Calendar URL generator
-  const calendarUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(order.event_title)}&details=${encodeURIComponent(`EventSync Ticket #${order.order_id} - Verified Pass: ${(order.ticket_codes || [])[0]}`)}&location=${encodeURIComponent('Cebu, Philippines')}`;
+  const calendarUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(order.event_title)}&details=${encodeURIComponent(`EventSync Ticket #${order.order_id} - Verified Pass: ${(order.ticket_codes || [])[0]}`)}&location=${encodeURIComponent(order.event_location || 'Cebu, Philippines')}`;
 
   return (
     <div className="modal-overlay">
       <div className="modal-content bg-slate-900 border border-slate-700/80 rounded-3xl w-full max-w-xl overflow-hidden shadow-2xl relative">
-        
+
         {/* Close Button */}
         <button
           onClick={onClose}
@@ -39,14 +36,24 @@ export default function DigitalTicketModal({ order, onClose }) {
           <X className="w-4 h-4" />
         </button>
 
-        {/* Top Success Banner */}
-        <div className="bg-gradient-to-r from-emerald-950 via-slate-900 to-indigo-950 p-6 text-center border-b border-emerald-500/20">
-          <div className="w-12 h-12 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto mb-3 shadow-lg shadow-emerald-500/20">
-            <CheckCircle2 className="w-7 h-7" />
+        {/* Top Status Banner */}
+        <div className={`p-6 text-center border-b ${
+          isCancelled
+            ? 'bg-gradient-to-r from-rose-950 via-slate-900 to-slate-950 border-rose-500/20'
+            : 'bg-gradient-to-r from-emerald-950 via-slate-900 to-indigo-950 border-emerald-500/20'
+        }`}>
+          <div className={`w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3 shadow-lg ${
+            isCancelled
+              ? 'bg-rose-500/20 border border-rose-500/40 text-rose-400'
+              : 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-400'
+          }`}>
+            {isCancelled ? <XCircle className="w-7 h-7" /> : <CheckCircle2 className="w-7 h-7" />}
           </div>
-          <h3 className="text-xl font-black text-white">Booking Confirmed!</h3>
+          <h3 className="text-xl font-black text-white">
+            {isCancelled ? 'Order Cancelled' : 'Booking Confirmed!'}
+          </h3>
           <p className="text-xs text-slate-300 mt-1">
-            Order #{order.order_id} • Digital passes registered in database
+            Order #{order.order_id} • {order.payment_method || 'GCash'} ({order.payment_ref || 'Verified'})
           </p>
 
           {/* Toggle between Ticket View & SendGrid Email View */}
@@ -59,7 +66,7 @@ export default function DigitalTicketModal({ order, onClose }) {
                   : 'bg-slate-800 text-slate-400 hover:text-white'
               }`}
             >
-              Digital Pass
+              Digital Pass (FR-009)
             </button>
             <button
               onClick={() => setActiveTab('email-preview')}
@@ -70,93 +77,152 @@ export default function DigitalTicketModal({ order, onClose }) {
               }`}
             >
               <Mail className="w-3.5 h-3.5" />
-              SendGrid Receipt Preview
+              SendGrid Receipt (FR-012)
             </button>
           </div>
         </div>
 
         {/* Modal Content */}
-        <div className="p-6 sm:p-8">
+        <div className="p-6 sm:p-8 max-h-[65vh] overflow-y-auto">
 
           {activeTab === 'ticket' ? (
             <div className="space-y-6">
-              
+
               {/* Ticket Cards */}
-              {(order.ticket_codes || ['ES-2026-DEMO-99']).map((code, index) => (
-                <div key={index} className="ticket-wrapper p-6 border border-slate-700/80 shadow-2xl relative">
-                  <div className="ticket-notch-left" />
-                  <div className="ticket-notch-right" />
+              {(order.ticket_codes || ['ES-2026-DEMO-99']).map((code, index) => {
+                const checkedInTimestamp = checkedInMap[code];
+                return (
+                  <div key={index} className={`ticket-wrapper p-6 border shadow-2xl relative ${
+                    isCancelled ? 'border-rose-500/40 opacity-75' : 'border-slate-700/80'
+                  }`}>
+                    <div className="ticket-notch-left" />
+                    <div className="ticket-notch-right" />
 
-                  {/* Header */}
-                  <div className="flex items-start justify-between gap-4 mb-4">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 block mb-1">
-                        CIT-U IT342 Verified Gate Pass
-                      </span>
-                      <h4 className="text-lg font-black text-white leading-snug">
-                        {order.event_title}
-                      </h4>
+                    {/* Header */}
+                    <div className="flex items-start justify-between gap-4 mb-4">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400 block mb-1">
+                          CIT-U IT342 Verified Gate Pass
+                        </span>
+                        <h4 className="text-lg font-black text-white leading-snug">
+                          {order.event_title}
+                        </h4>
+                      </div>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="badge-category">{order.ticket_name}</span>
+                        {isCancelled ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            VOID / CANCELLED
+                          </span>
+                        ) : checkedInTimestamp ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            CHECKED IN
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                            VALID PASS
+                          </span>
+                        )}
+                      </div>
                     </div>
-                    <span className="badge-category">
-                      {order.ticket_name}
-                    </span>
-                  </div>
 
-                  {/* Logistics */}
-                  <div className="grid grid-cols-2 gap-3 text-xs mb-4 text-slate-300">
-                    <div>
-                      <span className="text-slate-500 block text-[10px] font-bold uppercase">Attendee</span>
-                      <span className="font-semibold text-white">{order.user_name || 'Juan Dela Cruz'}</span>
+                    {/* Logistics */}
+                    <div className="grid grid-cols-2 gap-3 text-xs mb-4 text-slate-300">
+                      <div>
+                        <span className="text-slate-500 block text-[10px] font-bold uppercase">Attendee</span>
+                        <span className="font-semibold text-white">{order.user_name || 'Juan Dela Cruz'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block text-[10px] font-bold uppercase">Payment & Total</span>
+                        <span className="font-semibold text-white">
+                          ₱{Number(order.total_amount || 0).toFixed(2)} • {order.payment_method || 'GCash'}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px] font-bold uppercase">Order Reference</span>
-                      <span className="font-semibold text-white">#{order.order_id}</span>
-                    </div>
-                  </div>
 
-                  {/* Perforation Line */}
-                  <div className="ticket-perforation" />
+                    {/* Perforation Line */}
+                    <div className="ticket-perforation" />
 
-                  {/* Bottom Verification Section: Unique Code & QR */}
-                  <div className="flex items-center justify-between gap-4 pt-1 mb-4">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                        Unique Verification Code (FR-009)
-                      </span>
-                      
-                      <div className="flex items-center gap-2">
-                        <div className="text-xl font-black font-mono-code text-indigo-400 tracking-wider bg-slate-950/80 px-3 py-1.5 rounded-xl border border-slate-800">
-                          {code}
+                    {/* Bottom Verification Section: Unique Code & QR */}
+                    <div className="flex items-center justify-between gap-4 pt-1 mb-4">
+                      <div>
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                          Unique Verification Code (FR-009)
+                        </span>
+
+                        <div className="flex items-center gap-2">
+                          <div className="text-xl font-black font-mono-code text-indigo-400 tracking-wider bg-slate-950/80 px-3 py-1.5 rounded-xl border border-slate-800">
+                            {code}
+                          </div>
+                          <button
+                            onClick={() => handleCopyCode(code)}
+                            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+                            title="Copy Code"
+                          >
+                            {copiedCode === code ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                          </button>
                         </div>
-                        <button
-                          onClick={() => handleCopyCode(code)}
-                          className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-                          title="Copy Code"
-                        >
-                          {copiedCode === code ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                        </button>
+
+                        <span className="text-[10px] text-slate-500 block mt-1">
+                          {checkedInTimestamp
+                            ? `Checked in at ${new Date(checkedInTimestamp).toLocaleString()}`
+                            : 'Present this code at the organizer gate scanner'}
+                        </span>
                       </div>
 
-                      <span className="text-[10px] text-slate-500 block mt-1">
-                        Scan or present upon gate admission
+                      {/* QR Code Graphic */}
+                      <div className="w-16 h-16 rounded-xl bg-white p-2 flex items-center justify-center shadow-md flex-shrink-0">
+                        <QrCode className="w-full h-full text-slate-900" />
+                      </div>
+                    </div>
+
+                    {/* Barcode Graphic */}
+                    <div className="pt-2 border-t border-slate-800/80">
+                      <div className="barcode-lines opacity-70" />
+                      <span className="text-[9px] font-mono text-slate-500 block text-center mt-1">
+                        CITU-ES-AUTH-{order.order_id}-{code.slice(-4)}
                       </span>
                     </div>
+                  </div>
+                );
+              })}
 
-                    {/* QR Code Graphic */}
-                    <div className="w-16 h-16 rounded-xl bg-white p-2 flex items-center justify-center shadow-md flex-shrink-0">
-                      <QrCode className="w-full h-full text-slate-900" />
+              {/* Cancel Order Option (for active, unchecked orders) */}
+              {onCancelOrder && !isCancelled && !hasAnyCheckedIn && (
+                <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-3">
+                  <div className="text-xs text-slate-400">
+                    <span className="font-semibold text-slate-200 block">Need to cancel this booking?</span>
+                    Cancelling immediately restores {order.quantity} ticket(s) to event inventory.
+                  </div>
+                  {!confirmCancel ? (
+                    <button
+                      onClick={() => setConfirmCancel(true)}
+                      className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-xs font-bold flex items-center gap-1.5 flex-shrink-0"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      Cancel Order
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        onClick={() => {
+                          setConfirmCancel(false);
+                          onCancelOrder(order.order_id);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                      >
+                        Confirm Cancel
+                      </button>
+                      <button
+                        onClick={() => setConfirmCancel(false)}
+                        className="px-2.5 py-1.5 rounded-xl bg-slate-800 text-slate-300 text-xs"
+                      >
+                        Keep
+                      </button>
                     </div>
-                  </div>
-
-                  {/* Barcode Graphic */}
-                  <div className="pt-2 border-t border-slate-800/80">
-                    <div className="barcode-lines opacity-70" />
-                    <span className="text-[9px] font-mono text-slate-500 block text-center mt-1">
-                      CITU-ES-AUTH-{order.order_id}-{code.slice(-4)}
-                    </span>
-                  </div>
+                  )}
                 </div>
-              ))}
+              )}
 
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
@@ -188,31 +254,37 @@ export default function DigitalTicketModal({ order, onClose }) {
 
             </div>
           ) : (
-            /* SendGrid Receipt Preview */
+            /* SendGrid Receipt Preview (FR-012) */
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+              <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400 space-y-1">
                 <div className="flex items-center justify-between mb-2 pb-2 border-b border-slate-800">
-                  <span><strong>From:</strong> tickets@eventsync.ph (via SendGrid API)</span>
+                  <span>
+                    <strong>Provider:</strong> {order.email_receipt?.provider || 'SendGrid API (Sandbox)'}
+                  </span>
                   <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> 202 Delivered
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Delivered (Receipt #{order.email_receipt_id || order.order_id})
                   </span>
                 </div>
+                <div><strong>From:</strong> tickets@eventsync.ph</div>
                 <div><strong>To:</strong> {order.user_email || 'attendee@citu.edu.ph'}</div>
-                <div><strong>Subject:</strong> Your Tickets for {order.event_title} [Order #{order.order_id}]</div>
+                <div><strong>Subject:</strong> Your EventSync Tickets for {order.event_title} [Order #{order.order_id}]</div>
+                <div><strong>Payment Ref:</strong> {order.payment_ref || 'VERIFIED'}</div>
               </div>
 
-              {/* Simulated HTML Email Body */}
+              {/* HTML Email Body */}
               <div className="bg-white text-slate-900 rounded-2xl p-6 shadow-inner text-xs space-y-4 font-sans">
                 <div className="border-b pb-4">
                   <h2 className="text-base font-black text-indigo-700">EventSync Digital Receipt</h2>
-                  <p className="text-slate-500 text-[11px]">Thank you for supporting local community events.</p>
+                  <p className="text-slate-500 text-[11px]">Automated transactional ticket confirmation (SRS FR-012).</p>
                 </div>
 
                 <div className="space-y-1.5">
                   <p><strong>Event:</strong> {order.event_title}</p>
                   <p><strong>Attendee:</strong> {order.user_name || 'Juan Dela Cruz'}</p>
                   <p><strong>Tier:</strong> {order.ticket_name} (x{order.quantity})</p>
-                  <p><strong>Total Paid:</strong> ₱{Number(order.total_amount).toFixed(2)}</p>
+                  <p><strong>Payment Method:</strong> {order.payment_method || 'GCash'}</p>
+                  <p><strong>Total Paid:</strong> ₱{Number(order.total_amount || 0).toFixed(2)}</p>
+                  <p><strong>Order Status:</strong> {isCancelled ? 'CANCELLED' : 'CONFIRMED'}</p>
                 </div>
 
                 <div className="bg-slate-100 p-3 rounded-xl border border-slate-200">
