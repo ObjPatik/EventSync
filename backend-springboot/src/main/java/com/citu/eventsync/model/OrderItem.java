@@ -1,11 +1,14 @@
 package com.citu.eventsync.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.ZonedDateTime;
+
 @Entity
-@Table(name = "order_items")
+@Table(name = "order_items", indexes = {
+        @Index(name = "idx_order_items_unique_code", columnList = "unique_code", unique = true)
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -18,15 +21,21 @@ public class OrderItem {
     @Column(name = "item_id")
     private Integer itemId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "order_id", nullable = false)
-    @JsonIgnore
     private Order order;
 
-    @ManyToOne(fetch = FetchType.EAGER)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "ticket_id", nullable = false)
     private TicketType ticketType;
 
-    @Column(name = "unique_code", nullable = false, unique = true)
+    @Column(name = "unique_code", nullable = false, unique = true, length = 50)
     private String uniqueCode;
+
+    @Builder.Default
+    @Column(name = "checked_in", nullable = false)
+    private Boolean checkedIn = false;
+
+    @Column(name = "checked_in_at")
+    private ZonedDateTime checkedInAt;
 }
