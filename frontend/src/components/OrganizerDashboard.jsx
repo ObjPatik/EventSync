@@ -41,6 +41,32 @@ export default function OrganizerDashboard({
   const [verifyResult, setVerifyResult] = useState(null);
   const [isVerifying, setIsVerifying] = useState(false);
 
+  // Confirm Delete Modal & Duplicate-Submission Guards (Hardening)
+  const [pendingDeleteEvent, setPendingDeleteEvent] = useState(null);
+  const [isDeletingEvent, setIsDeletingEvent] = useState(false);
+  const [remindingEventId, setRemindingEventId] = useState(null);
+
+  const confirmDeleteEvent = async () => {
+    if (!pendingDeleteEvent || isDeletingEvent || !onDeleteEvent) return;
+    setIsDeletingEvent(true);
+    try {
+      await onDeleteEvent(pendingDeleteEvent.event_id);
+      setPendingDeleteEvent(null);
+    } finally {
+      setIsDeletingEvent(false);
+    }
+  };
+
+  const handleTriggerReminders = async (eventId) => {
+    if (remindingEventId || !onSendReminders) return;
+    setRemindingEventId(eventId);
+    try {
+      await onSendReminders(eventId);
+    } finally {
+      setRemindingEventId(null);
+    }
+  };
+
   // Compute Overall KPI Metrics (excluding cancelled orders)
   const activeOrders = useMemo(() => orders.filter(o => o.status !== 'cancelled'), [orders]);
   const totalRevenue = activeOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
@@ -424,9 +450,10 @@ export default function OrganizerDashboard({
                         )}
                         {onSendReminders && (
                           <button
-                            onClick={() => onSendReminders(ev.event_id)}
+                            onClick={() => handleTriggerReminders(ev.event_id)}
+                            disabled={remindingEventId === ev.event_id}
                             title="Send 24-Hour Event Reminders (FR-013)"
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-amber-600/30 text-amber-300 border border-slate-700 transition-colors"
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-amber-600/30 text-amber-300 border border-slate-700 transition-colors disabled:opacity-50"
                           >
                             <Bell className="w-3.5 h-3.5" />
                           </button>
@@ -440,13 +467,10 @@ export default function OrganizerDashboard({
                         </button>
                         {onDeleteEvent && (
                           <button
-                            onClick={() => {
-                              if (window.confirm(`Delete or cancel "${ev.title}"? Events with active orders will be safely marked as cancelled.`)) {
-                                onDeleteEvent(ev.event_id);
-                              }
-                            }}
+                            onClick={() => setPendingDeleteEvent(ev)}
+                            disabled={isDeletingEvent}
                             title="Delete / Cancel Event"
-                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/40 text-rose-400 border border-slate-700 transition-colors"
+                            className="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/40 text-rose-400 border border-slate-700 transition-colors disabled:opacity-50"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -559,6 +583,45 @@ export default function OrganizerDashboard({
           </table>
         </div>
       </div>
+
+      {/* Confirm Delete / Safe-Cancel Modal */}
+      {pendingDeleteEvent && (
+        <div className="modal-overlay">
+          <div className="modal-content bg-slate-900 border border-rose-500/40 rounded-3xl w-full max-w-md p-6 shadow-2xl">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center">
+                <AlertTriangle className="w-5 h-5 text-rose-400" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-white">Confirm Delete / Cancel</h3>
+                <p className="text-xs text-slate-400">This action cannot be undone.</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-300 leading-relaxed mb-5">
+              Are you sure you want to remove <strong className="text-white">{pendingDeleteEvent.title}</strong>?
+              If attendees already hold active tickets, the event will be safely marked as <strong>cancelled</strong> to preserve their digital passes.
+            </p>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteEvent(null)}
+                disabled={isDeletingEvent}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 disabled:opacity-50"
+              >
+                Keep Event
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeleteEvent}
+                disabled={isDeletingEvent}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {isDeletingEvent ? 'Processing...' : 'Confirm Delete / Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );

@@ -12,7 +12,20 @@ const app = express();
 const PORT = process.env.PORT || 8080;
 const JWT_SECRET = process.env.JWT_SECRET || 'eventsync_citu_it342_secret_key_2026';
 
-app.use(cors());
+const ALLOWED_ORIGINS = (process.env.CORS_ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000')
+  .split(',')
+  .map(o => o.trim())
+  .filter(o => o && o !== '*');
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('CORS policy: Origin not allowed.'));
+  },
+  credentials: true
+}));
 app.use(express.json());
 
 // ----------------------------------------------------------------------
@@ -854,6 +867,7 @@ async function dispatchEmailNotification(db, payload) {
     try {
       const sgRes = await fetch('https://api.sendgrid.com/v3/mail/send', {
         method: 'POST',
+        signal: AbortSignal.timeout(Number(process.env.SENDGRID_TIMEOUT_MS || 5000)),
         headers: {
           Authorization: `Bearer ${sendgridKey}`,
           'Content-Type': 'application/json'
@@ -869,10 +883,14 @@ async function dispatchEmailNotification(db, payload) {
         provider = 'SendGrid API (Live)';
         deliveryStatus = 'delivered';
       } else {
+        console.error(`[SendGrid] API returned HTTP ${sgRes.status} for ${payload.recipient_email}`);
         provider = 'SendGrid API (Fallback Sandbox)';
+        deliveryStatus = 'fallback_queued';
       }
     } catch (err) {
+      console.error(`[SendGrid] External dispatch failed for ${payload.recipient_email}:`, err.message);
       provider = 'SendGrid API (Fallback Sandbox)';
+      deliveryStatus = 'fallback_queued';
     }
   }
 
