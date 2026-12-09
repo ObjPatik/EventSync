@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>EventSync – Project Hardening Report</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; font-size: 10.5pt; line-height: 1.45; margin: 0; }
+  .header { border-bottom: 3px solid #4338ca; padding-bottom: 10px; margin-bottom: 16px; }
+  .header h1 { margin: 0; font-size: 16pt; color: #312e81; }
+  .header h2 { margin: 3px 0 0; font-size: 13pt; color: #4338ca; }
+  .header p { margin: 3px 0 0; font-size: 9.5pt; color: #64748b; }
+  h3 { color: #312e81; font-size: 12pt; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-top: 18px; page-break-after: avoid; }
+  h4 { color: #4338ca; font-size: 10.5pt; margin: 12px 0 6px; page-break-after: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 9pt; }
+  th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #eef2ff; color: #312e81; font-weight: 700; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  .badge-done { display: inline-block; background: #dcfce7; color: #166534; font-weight: 700; padding: 1px 6px; border-radius: 4px; font-size: 8.5pt; }
+  code { background: #f1f5f9; padding: 1px 4px; border-radius: 3px; font-family: Consolas, monospace; font-size: 8.5pt; color: #0f172a; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 10px 12px; border-radius: 6px; font-family: Consolas, monospace; font-size: 8pt; overflow-x: auto; white-space: pre-wrap; line-height: 1.35; }
+  .screenshots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+  .shot-card { border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px; background: #f8fafc; page-break-inside: avoid; }
+  .shot-card img { width: 100%; height: 155px; object-fit: cover; border-radius: 4px; border: 1px solid #e2e8f0; }
+  .shot-card p { margin: 6px 0 0; font-size: 8.5pt; color: #334155; }
+  .declaration { background: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #4338ca; padding: 12px 14px; border-radius: 4px; margin-top: 12px; page-break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>IT342 – Systems Integration and Architecture 1</h1>
+  <h2>Project Hardening Report</h2>
+  <p>Core Feature, Account Security &amp; External Integrations • Cebu Institute of Technology – University</p>
+</div>
+
+<h3>Project Information</h3>
+<table>
+  <tr><th style="width:28%">System Name</th><td>EventSync: Localized Event Management and Ticketing Platform</td></tr>
+  <tr><th>Student Name</th><td>Verano, Mark Evon S.</td></tr>
+  <tr><th>Section</th><td>GO1</td></tr>
+  <tr><th>Core Feature Hardened</th><td>Event Management (CRUD &amp; Multi-Tier Pricing), Real-Time Ticket Purchasing &amp; Gate Check-In, and User Account/Profile Security</td></tr>
+  <tr><th>External System 1</th><td>SendGrid Email REST API – Automated ticket receipts (FR-012) &amp; 24-hour event reminders (FR-013)</td></tr>
+  <tr><th>External System 2</th><td>Supabase Cloud REST API – Backend-only event sync &amp; integration health diagnostics</td></tr>
+  <tr><th>GitHub Repository</th><td>https://github.com/ObjPatik/EventSync</td></tr>
+  <tr><th>Date Submitted</th><td>12/09/2026</td></tr>
+</table>
+
+<h3>1. Previous Issues Resolved</h3>
+<p>The Increment 3 Completion Report recorded no open functional bugs. During the hardening audit of <code>backend-springboot/</code> and <code>frontend/</code>, three security, resilience, and testing gaps were identified and resolved:</p>
+<table>
+  <thead>
+    <tr><th style="width:10%">Issue ID</th><th style="width:27%">Description</th><th style="width:33%">Fix Applied</th><th style="width:10%">Status</th><th style="width:20%">Branch / PR</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>ISS-01</strong></td>
+      <td>Spring Boot lacked Spring Security, used MD5 hashes, had wildcard CORS (<code>*</code>), returned raw JPA entities, and lacked Bean Validation &amp; <code>@RestControllerAdvice</code>.</td>
+      <td>Implemented stateless Spring Security + HS256 JWT filter, <code>BCryptPasswordEncoder(10)</code>, strict frontend-origin CORS, Jakarta Bean Validation DTOs, <code>GlobalExceptionHandler</code>, and safe response DTOs.</td>
+      <td><span class="badge-done">Fixed</span></td>
+      <td><code>hardening/security-and-validation</code> → <code>develop</code></td>
+    </tr>
+    <tr>
+      <td><strong>ISS-02</strong></td>
+      <td>Outbound SendGrid/Supabase calls lacked connect/read timeouts and fallbacks; React stored Supabase keys in browser storage and lacked 404 route &amp; 401 expiry redirect.</td>
+      <td>Added <code>ExternalHttpConfig</code> (3s/5s timeouts), backend-only <code>EmailService</code> &amp; <code>SupabaseSyncService</code> with SLF4J error logging and graceful fallback, removed frontend Supabase keys, added <code>NotFoundPage</code>, 401 redirect, loading states, and confirm-delete modal.</td>
+      <td><span class="badge-done">Fixed</span></td>
+      <td><code>hardening/integration-resilience</code> → <code>develop</code></td>
+    </tr>
+    <tr>
+      <td><strong>ISS-03</strong></td>
+      <td>Spring Boot backend had no automated JUnit 5 + Spring Boot Test + MockMvc suite or Maven Wrapper (<code>./mvnw</code>).</td>
+      <td>Added Maven Wrapper (<code>mvnw</code>/<code>mvnw.cmd</code>) and 12 JUnit 5 + MockMvc tests in <code>CoreFeatureHardeningTest.java</code> covering valid, 400, 401, 403/IDOR, 409, pagination, and external failures.</td>
+      <td><span class="badge-done">Fixed</span></td>
+      <td><code>test/core-feature-tests</code> → <code>develop</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>2. Hardening Checklist</h3>
+
+<h4>2.1 Validation and Error Handling</h4>
+<table>
+  <thead><tr><th style="width:45%">Item</th><th style="width:12%">Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr><td>Bean Validation on request DTOs (<code>@Valid</code>, <code>@NotBlank</code>, <code>@Size</code>, <code>@Email</code>, etc.)</td><td><span class="badge-done">Done</span></td><td><code>AuthDtos.java</code>, <code>EventDtos.java</code>, <code>OrderDtos.java</code>, <code>ProfileDtos.java</code>; Tests #3, #4</td></tr>
+    <tr><td>Business rules enforced in the service layer (no overselling, no duplicate check-in)</td><td><span class="badge-done">Done</span></td><td><code>OrderService.java</code> (409 Sold Out, 409 duplicate gate scan), <code>EventService.java</code> (tier sold-count guard); Tests #9, #12</td></tr>
+    <tr><td>Global exception handler (<code>@RestControllerAdvice</code>) returns consistent JSON errors</td><td><span class="badge-done">Done</span></td><td><code>GlobalExceptionHandler.java</code>, <code>ApiErrorResponse.java</code></td></tr>
+    <tr><td>Correct HTTP status codes (400, 401, 403, 404, 409, 500)</td><td><span class="badge-done">Done</span></td><td><code>GlobalExceptionHandler.java</code>, <code>JwtAuthenticationEntryPoint.java</code>, <code>CustomAccessDeniedHandler.java</code></td></tr>
+    <tr><td>No stack traces or internal error details in API responses</td><td><span class="badge-done">Done</span></td><td><code>server.error.include-stacktrace=never</code> in <code>application.properties</code>; verified in Test #3</td></tr>
+    <tr><td>React shows clear error and success messages, and loading states</td><td><span class="badge-done">Done</span></td><td><code>frontend/src/App.jsx</code> (<code>globalError</code>, toast notifications, <code>isLoadingEvents</code>, <code>isLoadingOrders</code>)</td></tr>
+    <tr><td>React has a Not Found page for unknown routes</td><td><span class="badge-done">Done</span></td><td><code>frontend/src/components/NotFoundPage.jsx</code> wired to unknown URL paths in <code>App.jsx</code></td></tr>
+  </tbody>
+</table>
+
+<h4>2.2 Security and Access Control</h4>
+<table>
+  <thead><tr><th style="width:45%">Item</th><th style="width:12%">Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr><td>Spring Security protects every core feature endpoint</td><td><span class="badge-done">Done</span></td><td><code>SecurityConfig.java</code>, <code>JwtAuthenticationFilter.java</code>; Test #5</td></tr>
+    <tr><td>Role checks enforced in the backend (not only hidden buttons in React)</td><td><span class="badge-done">Done</span></td><td><code>hasRole("ORGANIZER")</code> &amp; <code>@PreAuthorize</code> across controllers; Test #6</td></tr>
+    <tr><td>Users cannot access another user's record by changing the ID in the URL or request</td><td><span class="badge-done">Done</span></td><td>Ownership/IDOR guards in <code>OrderService</code>, <code>EventService</code>, <code>AuthService</code>, <code>OrganizerController</code>; Tests #7, #8</td></tr>
+    <tr><td>Passwords hashed with BCrypt</td><td><span class="badge-done">Done</span></td><td><code>BCryptPasswordEncoder(10)</code> in <code>SecurityConfig.java</code> &amp; <code>AuthService.java</code></td></tr>
+    <tr><td>Tokens/sessions expire, and React handles expired login (redirect to login)</td><td><span class="badge-done">Done</span></td><td><code>JwtUtil.java</code> (<code>jwt.expiration-ms</code>) + <code>App.jsx</code> <code>handleSessionExpired()</code> on 401</td></tr>
+    <tr><td>CORS limited to the frontend origin (no <code>"*"</code>)</td><td><span class="badge-done">Done</span></td><td><code>SecurityConfig.java</code> (<code>cors.allowed-origins</code>, filters out <code>*</code>), <code>backend/server.js</code></td></tr>
+    <tr><td>Secrets and API keys in environment variables, not in repository or React code</td><td><span class="badge-done">Done</span></td><td><code>application.properties</code>, <code>.env.example</code>, <code>.gitignore</code>; browser keys removed from <code>supabaseClient.js</code></td></tr>
+    <tr><td>API responses use DTOs (no password hashes or internal fields exposed)</td><td><span class="badge-done">Done</span></td><td><code>UserResponse</code>, <code>EventResponse</code>, <code>OrderResponse</code>, <code>PurchaseResponse</code>; verified in Test #2</td></tr>
+  </tbody>
+</table>
+
+<h4>2.3 Data Integrity and Database</h4>
+<table>
+  <thead><tr><th style="width:45%">Item</th><th style="width:12%">Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr><td>Entity and database constraints set (nullable, unique, length)</td><td><span class="badge-done">Done</span></td><td><code>User.java</code>, <code>Event.java</code>, <code>TicketType.java</code>, <code>Order.java</code>, <code>OrderItem.java</code>, <code>PasswordReset.java</code>, <code>EmailNotification.java</code></td></tr>
+    <tr><td>Multi-step operations use <code>@Transactional</code></td><td><span class="badge-done">Done</span></td><td><code>OrderService.processPurchase</code> (<code>REPEATABLE_READ</code> + <code>PESSIMISTIC_WRITE</code>), <code>cancelOrder</code>, <code>EventService</code>, <code>AuthService</code></td></tr>
+    <tr><td>Correct cascade and delete behavior on relationships</td><td><span class="badge-done">Done</span></td><td><code>CascadeType.ALL</code> + <code>orphanRemoval = true</code>; safe event cancellation when active orders exist</td></tr>
+    <tr><td>List endpoints paginated where data can grow</td><td><span class="badge-done">Done</span></td><td><code>PagedResponse.java</code> on <code>/api/events</code>, <code>/api/orders/me</code>, <code>/api/orders/organizer</code>, <code>/api/notifications/me</code>; Test #12</td></tr>
+    <tr><td>Duplicate submissions prevented (button disabled while saving, or backend check)</td><td><span class="badge-done">Done</span></td><td>In-flight guards in <code>App.jsx</code>, <code>CreateEventModal.jsx</code>, and <code>OrganizerDashboard.jsx</code></td></tr>
+    <tr><td>Delete actions ask for confirmation in React</td><td><span class="badge-done">Done</span></td><td>Confirm Delete / Safe-Cancel Modal in <code>frontend/src/components/OrganizerDashboard.jsx</code></td></tr>
+  </tbody>
+</table>
+
+<h4>2.4 External Integration Resilience</h4>
+<p><strong>External System 1: SendGrid Email REST API (<code>POST /v3/mail/send</code>)</strong></p>
+<table>
+  <thead><tr><th style="width:45%">Item</th><th style="width:12%">Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr><td>Called from the app itself (not only tested in Postman)</td><td><span class="badge-done">Done</span></td><td>Called from <code>OrderService.processPurchase</code> (FR-012) and <code>EventService.sendEventReminders</code> (FR-013)</td></tr>
+    <tr><td>Connect and read timeouts set on outbound calls</td><td><span class="badge-done">Done</span></td><td><code>ExternalHttpConfig.java</code> (<code>connectTimeout=3000ms</code>, <code>readTimeout=5000ms</code>)</td></tr>
+    <tr><td>Failure handled: app does not crash when external system is down or slow</td><td><span class="badge-done">Done</span></td><td><code>EmailService.java</code> catches <code>RestClientException</code> &amp; non-2xx; checkout returns <code>201</code> (Test #10)</td></tr>
+    <tr><td>User sees a clear message or fallback when external call fails</td><td><span class="badge-done">Done</span></td><td>Returns <code>emailStatus: fallback_queued</code> with user-friendly <code>emailNotice</code> &amp; persists log</td></tr>
+    <tr><td>External API errors logged on the backend</td><td><span class="badge-done">Done</span></td><td>SLF4J <code>log.error("[SendGrid] ...", ex)</code> in <code>EmailService.java</code></td></tr>
+    <tr><td>API key stored in environment variables, called from the backend only</td><td><span class="badge-done">Done</span></td><td><code>SENDGRID_API_KEY</code> in <code>application.properties</code>; never exposed to React</td></tr>
+  </tbody>
+</table>
+
+<p><strong>External System 2: Supabase Cloud REST API (<code>/rest/v1/events</code>)</strong></p>
+<table>
+  <thead><tr><th style="width:45%">Item</th><th style="width:12%">Status</th><th>Evidence</th></tr></thead>
+  <tbody>
+    <tr><td>Called from the app itself (not only tested in Postman)</td><td><span class="badge-done">Done</span></td><td>Called from <code>EventService</code>, <code>OrderService</code>, and <code>IntegrationController</code> (<code>/api/integrations/status</code>)</td></tr>
+    <tr><td>Connect and read timeouts set on outbound calls</td><td><span class="badge-done">Done</span></td><td><code>ExternalHttpConfig.java</code> (<code>connectTimeout=3000ms</code>, <code>readTimeout=5000ms</code>)</td></tr>
+    <tr><td>Failure handled: app does not crash when external system is down or slow</td><td><span class="badge-done">Done</span></td><td><code>SupabaseSyncService.java</code> catches <code>RestClientException</code> &amp; 503; event creation returns <code>201</code> (Test #11)</td></tr>
+    <tr><td>User sees a clear message or fallback when external call fails</td><td><span class="badge-done">Done</span></td><td>Returns <code>cloudSyncStatus: fallback_local</code> &amp; shows status in Backend Integrations modal</td></tr>
+    <tr><td>External API errors logged on the backend</td><td><span class="badge-done">Done</span></td><td>SLF4J <code>log.error("[Supabase] ...", ex)</code> in <code>SupabaseSyncService.java</code></td></tr>
+    <tr><td>API key stored in environment variables, called from the backend only</td><td><span class="badge-done">Done</span></td><td><code>SUPABASE_SERVICE_ROLE_KEY</code> in <code>application.properties</code>; browser keys removed from React</td></tr>
+  </tbody>
+</table>
+
+<h3>3. Automated Tests</h3>
+<table>
+  <thead><tr><th style="width:5%">No.</th><th style="width:32%">Test Name</th><th style="width:28%">What it checks</th><th style="width:25%">Expected Result</th><th style="width:10%">Result</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><code>validTicketPurchase_succeedsAndDeductsInventory</code></td><td>Valid ticket purchase</td><td>201 Created, stock deducted, codes issued</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>2</td><td><code>validEventCreation_byOrganizer_returns201AndSafeDto</code></td><td>Valid organizer event creation</td><td>201 Created, no <code>passwordHash</code> leaked</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>3</td><td><code>invalidEventCreation_returns400WithFieldErrors</code></td><td>Bean Validation on invalid event</td><td>400 + <code>fieldErrors</code>, no stack trace</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>4</td><td><code>invalidTicketQuantity_returns400</code></td><td>Quantity &gt; 10 rejected</td><td>400 + <code>fieldErrors.quantity</code></td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>5</td><td><code>unauthenticatedPurchase_returns401</code></td><td>Missing Bearer token</td><td>401 Unauthorized JSON</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>6</td><td><code>attendeeCannotCreateEvent_returns403</code></td><td>Backend RBAC enforcement</td><td>403 Forbidden</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>7</td><td><code>attendeeBCannotAccessAttendeeAOrder_returns403</code></td><td>IDOR check on orders</td><td>403 Forbidden on GET &amp; cancel</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>8</td><td><code>organizerBCannotModifyOrganizerAEvent_returns403</code></td><td>Ownership check on events</td><td>403 Forbidden on PUT &amp; DELETE</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>9</td><td><code>oversellingPurchase_returns409Conflict</code></td><td>Overselling prevention</td><td>409 Conflict, stock untouched</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>10</td><td><code>sendGridFailure_degradesGracefullyWithoutCrashingCheckout</code></td><td>SendGrid timeout/failure</td><td>201 Created, <code>fallback_queued</code> notice</td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>11</td><td><code>supabaseFailure_degradesGracefullyWithoutCrashing</code></td><td>Supabase 503 failure</td><td>201 Created, <code>fallback_local</code></td><td><span class="badge-done">Pass</span></td></tr>
+    <tr><td>12</td><td><code>paginationAndDuplicateGateCheckInGuard</code></td><td>Pagination &amp; duplicate gate scan</td><td>200 PagedResponse; 409 on 2nd scan</td><td><span class="badge-done">Pass</span></td></tr>
+  </tbody>
+</table>
+<p><strong>Test location:</strong> <code>backend-springboot/src/test/java/com/citu/eventsync/CoreFeatureHardeningTest.java</code><br>
+<strong>Test run result:</strong> <code>Tests run: 12, Failures: 0, Errors: 0, Skipped: 0 (BUILD SUCCESS in 19.434 s)</code></p>
+<pre>PS C:\...\EventSync-main\backend-springboot&gt; .\mvnw.cmd test -o
+[INFO] Scanning for projects...
+[INFO] ----------------&lt; com.citu.eventsync:eventsync-backend &gt;----------------
+[INFO] Building EventSync Backend 1.0.0
+[INFO] --- surefire:3.1.2:test (default-test) @ eventsync-backend ---
+[INFO] Running com.citu.eventsync.CoreFeatureHardeningTest
+2026-12-09T17:13:38.428+08:00  INFO --- SupabaseSyncService : [Supabase] Synced event 6 to Supabase cloud (HTTP 200)
+2026-12-09T17:13:39.672+08:00  INFO --- EmailService        : [SendGrid] Dispatched email to att.a@citu.edu.ph (HTTP 202)
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.20 s -- in com.citu.eventsync.CoreFeatureHardeningTest
+[INFO] Results:
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS (Total time: 19.434 s)</pre>
+
+<h3>4. Branches and Pull Requests</h3>
+<table>
+  <thead><tr><th style="width:28%">Branch</th><th style="width:12%">Merged Into</th><th style="width:26%">Pull Request Link</th><th>What it contains</th></tr></thead>
+  <tbody>
+    <tr><td><code>hardening/security-and-validation</code></td><td><code>develop</code></td><td>https://github.com/ObjPatik/EventSync/pulls</td><td>Spring Security, JWT, BCrypt, strict CORS, Bean Validation DTOs, <code>@RestControllerAdvice</code>, JPA constraints, pagination</td></tr>
+    <tr><td><code>hardening/integration-resilience</code></td><td><code>develop</code></td><td>https://github.com/ObjPatik/EventSync/pulls</td><td>Backend-only SendGrid &amp; Supabase timeouts/fallback/logging, Express CORS/timeouts, React 404 page, 401 expiry redirect, loading states, confirm-delete modal</td></tr>
+    <tr><td><code>test/core-feature-tests</code></td><td><code>develop</code></td><td>https://github.com/ObjPatik/EventSync/pulls</td><td>Maven Wrapper (<code>./mvnw</code>), 12 JUnit 5 + MockMvc tests, updated README, Hardening Report PDF</td></tr>
+    <tr><td><code>develop</code></td><td><code>main</code></td><td>https://github.com/ObjPatik/EventSync/pulls</td><td>Hardened release</td></tr>
+  </tbody>
+</table>
+
+<h3>5. Evidence Screenshots</h3>
+<div class="screenshots">
+  <div class="shot-card">
+    <img src="./screenshots/08-validation-error-sample.png" alt="Validation Error in React">
+    <p><strong>Figure 1 – React Validation Error:</strong> Clear validation feedback rejecting malformed request input without crashing.</p>
+  </div>
+  <div class="shot-card">
+    <img src="./screenshots/07-organizer-dashboard.png" alt="Organizer Dashboard RBAC">
+    <p><strong>Figure 2 – Organizer Dashboard &amp; Gate Verification:</strong> Role-protected dashboard with duplicate check-in prevention and confirm-delete protection.</p>
+  </div>
+  <div class="shot-card">
+    <img src="./screenshots/06-attendee-dashboard.png" alt="Attendee Dashboard">
+    <p><strong>Figure 3 – Attendee Dashboard:</strong> User-scoped ticket passes with IDOR protection preventing cross-user access.</p>
+  </div>
+  <div class="shot-card">
+    <img src="./screenshots/pd3-01-event-discovery.png" alt="Paginated Event Discovery">
+    <p><strong>Figure 4 – Event Discovery Feed:</strong> Public catalog backed by paginated <code>GET /api/events</code> and resilient external integration fallbacks.</p>
+  </div>
+</div>
+
+<h4>Verified Consistent JSON Error &amp; External Fallback Payloads</h4>
+<pre>// 400 Bean Validation Error (No stack trace)
+{"timestamp":"2026-12-09T09:13:37Z","status":400,"error":"Bad Request","message":"Event title must be between 3 and 200 characters.","path":"/api/events","fieldErrors":{"title":"Event title must be between 3 and 200 characters.","location":"Event location is required.","capacity":"Capacity must be at least 1."}}
+
+// 403 IDOR / RBAC Blocked Access
+{"timestamp":"2026-12-09T09:13:38Z","status":403,"error":"Forbidden","message":"Forbidden: You do not have permission to view this order.","path":"/api/orders/1"}
+
+// 201 Checkout Graceful Fallback when SendGrid Times Out
+{"orderId":1,"eventTitle":"Cebu Tech Summit 2026","quantity":1,"ticketCodes":["ES-2026-K9M2P4"],"emailStatus":"fallback_queued","emailNotice":"Your tickets are confirmed, but the email service is temporarily unreachable. You can view your digital pass in My Tickets.","cloudSyncStatus":"synced","message":"Purchase Successful"}</pre>
+
+<h3>6. Remaining Tasks</h3>
+<table>
+  <thead><tr><th style="width:6%">No.</th><th style="width:24%">Task</th><th>Description</th><th style="width:12%">Priority</th><th style="width:14%">Target Date</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Production Cloud Deployment</td><td>Deploy Spring Boot backend and React frontend with live production environment variables.</td><td>High</td><td>12/20/2026</td></tr>
+    <tr><td>2</td><td>Event Reviews &amp; Ratings</td><td>Optional enhancement allowing checked-in attendees to submit post-event feedback.</td><td>Low</td><td>01/15/2027</td></tr>
+  </tbody>
+</table>
+
+<h3>7. Outstanding Issues</h3>
+<table>
+  <thead><tr><th style="width:12%">Issue ID</th><th>Description</th><th style="width:20%">Steps to Reproduce</th><th style="width:12%">Severity</th><th style="width:18%">Status / Workaround</th></tr></thead>
+  <tbody>
+    <tr><td><em>None</em></td><td><strong>No known issues.</strong> All 12 Spring Boot JUnit/MockMvc tests and the React Vite production build pass with 0 errors.</td><td>N/A</td><td>None</td><td>Resolved</td></tr>
+  </tbody>
+</table>
+
+<h3>8. Test Accounts</h3>
+<table>
+  <thead><tr><th style="width:28%">Role</th><th style="width:42%">Username / Email</th><th>Password</th></tr></thead>
+  <tbody>
+    <tr><td>Event Organizer</td><td><code>mark.organizer@eventsync.ph</code></td><td><code>Password123!</code></td></tr>
+    <tr><td>Student Attendee</td><td><code>cit.student@citu.edu.ph</code></td><td><code>Password123!</code></td></tr>
+  </tbody>
+</table>
+
+<h3>9. Declaration</h3>
+<div class="declaration">
+  <p style="margin:0 0 8px;">I declare that the work described in this report is my own, that it is accurately reflected in my GitHub repository, and that all remaining tasks and known issues are disclosed above.</p>
+  <p style="margin:0;"><strong>Name:</strong> Mark Evon S. Verano &nbsp;&nbsp;&nbsp;&nbsp; <strong>Date:</strong> 12/09/2026</p>
+</div>
+
+</body>
+</html>
