@@ -29,7 +29,7 @@ export default function Navbar({
               <span className="text-2xl font-black tracking-tight text-white">Event<span className="text-indigo-400">Sync</span></span>
               <span className="text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full border border-indigo-500/30">CIT-U</span>
             </div>
-            <p className="text-xs text-slate-400">IT342 Increment 2 • Profile & Security</p>
+            <p className="text-xs text-slate-400">IT342 Hardened Release • Security &amp; Resilience</p>
           </div>
         </div>
 
@@ -94,19 +94,15 @@ export default function Navbar({
         {/* Right Tools & Auth Controls */}
         <div className="flex items-center gap-3">
           
-          {/* Supabase Status Pill */}
+          {/* Backend Integrations Status Pill */}
           <button
             onClick={onOpenSupabaseModal}
-            className={`hidden sm:flex items-center gap-2 text-xs px-3 py-1.5 rounded-full border transition-all ${
-              isSupabaseConnected
-                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-400 hover:bg-emerald-900/30'
-                : 'bg-amber-950/30 border-amber-500/40 text-amber-300 hover:bg-amber-900/30'
-            }`}
-            title="Configure Supabase Database"
+            className="hidden sm:flex items-center gap-2 text-xs px-3 py-1.5 rounded-full border transition-all bg-indigo-950/40 border-indigo-500/40 text-indigo-300 hover:bg-indigo-900/40"
+            title="View Backend External Integrations Status (SendGrid & Supabase)"
           >
             <Database className="w-3.5 h-3.5" />
-            <span className="font-semibold">{isSupabaseConnected ? 'DB: Supabase' : 'DB: Local Persistent'}</span>
-            <span className={`w-2 h-2 rounded-full ${isSupabaseConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`}></span>
+            <span className="font-semibold">Integrations</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
           </button>
 
           {/* Organizer Create Event Quick Action */}
