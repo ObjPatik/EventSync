@@ -3,9 +3,37 @@
 **Institution:** Cebu Institute of Technology – University (CIT-U)  
 **Author:** Mark Evon S. Verano | Section GO1  
 **GitHub Repository:** [https://github.com/ObjPatik/EventSync](https://github.com/ObjPatik/EventSync)  
-**Assignment:** Project Development Increment 3 – Core System Features Implementation  
-**Submission Form:** [https://forms.gle/dx1Anig7M1A4qcUt5](https://forms.gle/dx1Anig7M1A4qcUt5)  
-**Official Completion Report:** [`docs/Increment-3-Completion-Report.pdf`](./docs/Increment-3-Completion-Report.pdf) | [`docs/EventSync-Verano-MarkEvon-GO1-PD3.pdf`](./docs/EventSync-Verano-MarkEvon-GO1-PD3.pdf)  
+**Assignment:** Project Hardening – Core Feature, Account Security & External Integration Resilience  
+**Official Hardening Report:** [`docs/EventSync-Verano-MarkEvon-GO1-Hardening.pdf`](./docs/EventSync-Verano-MarkEvon-GO1-Hardening.pdf) | [`docs/EventSync-Verano-MarkEvon-GO1-Hardening.md`](./docs/EventSync-Verano-MarkEvon-GO1-Hardening.md)  
+**Previous Completion Reports:** [`docs/EventSync-Verano-MarkEvon-GO1-PD3.pdf`](./docs/EventSync-Verano-MarkEvon-GO1-PD3.pdf) | [`docs/Increment-2-Completion-Report.pdf`](./docs/Increment-2-Completion-Report.pdf)  
+
+---
+
+## 🛡️ Project Hardening: Security, Validation, Resilience & Automated Tests
+
+This release hardens EventSync's existing core ticketing & event management features, account/profile module, and external system integrations (**SendGrid** and **Supabase**):
+
+- **Validation & Error Handling**: Jakarta Bean Validation (`@Valid`, `@NotBlank`, `@Size`, `@Email`, `@Min`, `@Max`, `@DecimalMin`, `@Pattern`) on all request DTOs, service-layer business rules (overselling guard, tier capacity protection, duplicate gate check-in block), and a `@RestControllerAdvice` `GlobalExceptionHandler` returning consistent JSON error responses (`400`, `401`, `403`, `404`, `409`, `500`) with zero stack traces.
+- **Security & Access Control**: Stateless Spring Security + HS256 JWT authentication with token expiration, BCrypt (strength 10) password hashing, backend role checks (`@PreAuthorize("hasRole('ORGANIZER')")`), strict IDOR/ownership checks on events, orders, and profiles, strict frontend-origin CORS (no `"*"`), environment-variable secrets only, and safe response DTOs (never returning JPA entities or password hashes).
+- **Data Integrity & Database**: JPA column constraints (`nullable`, `unique`, `length`), `@Transactional` multi-step operations with pessimistic write locking (`SELECT ... FOR UPDATE`), safe delete/cancel cascade behavior, paginated list endpoints (`GET /api/events`, `/api/orders/me`, `/api/orders/organizer`, `/api/notifications/me`), and React duplicate-submission guards + confirm-delete modal.
+- **External Integration Resilience (SendGrid & Supabase)**: Both external REST integrations are called strictly from the Spring Boot backend with explicit connect/read timeouts (`3000ms` / `5000ms`), SLF4J error logging, graceful fallbacks (`fallback_queued` / `fallback_local`), and zero API keys in React.
+- **React UI Hardening**: Automatic 401 session-expiry redirect to Login, dedicated 404 Not Found page for unknown routes, loading states, clear error/success banners, and backend-only integration diagnostics modal.
+
+### 🧪 How to Run the Spring Boot Backend Tests (JUnit 5 + Spring Boot Test + MockMvc)
+
+The Spring Boot test suite runs against an isolated in-memory H2 database (PostgreSQL compatibility mode) with mocked external SendGrid and Supabase HTTP servers (`MockRestServiceServer`):
+
+**Windows (PowerShell / Command Prompt):**
+```powershell
+cd backend-springboot
+.\mvnw.cmd test
+```
+
+**macOS / Linux / Git Bash:**
+```bash
+cd backend-springboot
+./mvnw test
+```
 
 ---
 
