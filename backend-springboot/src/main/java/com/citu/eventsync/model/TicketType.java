@@ -1,12 +1,14 @@
 package com.citu.eventsync.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
+
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "ticket_types")
+@Table(name = "ticket_types", indexes = {
+        @Index(name = "idx_ticket_types_event_id", columnList = "event_id")
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -19,12 +21,11 @@ public class TicketType {
     @Column(name = "ticket_id")
     private Integer ticketId;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "event_id", nullable = false)
-    @JsonIgnore
     private Event event;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 100)
     private String name;
 
     @Column(nullable = false, precision = 10, scale = 2)

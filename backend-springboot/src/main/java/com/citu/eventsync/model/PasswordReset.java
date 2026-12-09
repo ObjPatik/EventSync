@@ -2,10 +2,13 @@ package com.citu.eventsync.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+
 import java.time.ZonedDateTime;
 
 @Entity
-@Table(name = "password_resets")
+@Table(name = "password_resets", indexes = {
+        @Index(name = "idx_password_resets_token", columnList = "token", unique = true)
+})
 @Getter
 @Setter
 @NoArgsConstructor
@@ -17,14 +20,14 @@ public class PasswordReset {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 255)
     private String email;
 
-    @Column(nullable = false)
+    @Column(nullable = false, unique = true, length = 128)
     private String token;
 
     @Column(name = "expires_at", nullable = false)
@@ -33,7 +36,7 @@ public class PasswordReset {
     @Column(nullable = false)
     private Boolean used;
 
-    @Column(name = "created_at")
+    @Column(name = "created_at", nullable = false, updatable = false)
     private ZonedDateTime createdAt;
 
     @PrePersist
